@@ -129,6 +129,7 @@ export class Game {
       });
       this.camera.attachOrbitControls(this.renderer.domElement);
       this.chaseCamera = new GameCamera(this.camera.getCamera(), CONFIG.camera);
+      this.chaseCamera.attachMouseLook(this.renderer.domElement);
       this.renderer.attachPostProcessing(
         this.sceneManager.scene,
         this.camera.getCamera(),
@@ -159,6 +160,7 @@ export class Game {
       this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium, {
         renderer: this.renderer.instance,
         scene: this.sceneManager.scene,
+        shadowMapSize: this.quality.shadowMapSize,
       });
       this.sceneManager.add(this.lighting.group, 'lighting');
 
@@ -363,6 +365,7 @@ export class Game {
     }
 
     if (this.chaseCamera) {
+      this.chaseCamera.setMouseLookEnabled(mode === 'chase');
       this.chaseCamera.reset();
       if (mode === 'chase' && this.playerCar && this.ball) {
         this.chaseCamera.update(
@@ -490,7 +493,7 @@ export class Game {
     this.goalEffects?.dispose(); this.goalEffects = null;
     this.stadium?.dispose(); this.stadium = null;
     this.lighting?.dispose(); this.lighting = null;
-    this.chaseCamera = null;
+    this.chaseCamera?.dispose(); this.chaseCamera = null;
     this.playerController = null;
     this.botController = null;
     this.botAI = null;

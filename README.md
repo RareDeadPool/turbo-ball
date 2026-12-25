@@ -1,4 +1,4 @@
-# TurboBall — Metro Dome (`v0.6.0`)
+# TurboBall — Metro Dome (`v0.8.0`)
 
 Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.188.0`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
 
@@ -22,6 +22,7 @@ Drop your Dodge Challenger GT `.glb` at `public/assets/models/dodge_challenger_g
 | `Ctrl` / `X` | Handbrake / powerslide drift (soft rear tyre smoke + skid marks) |
 | `Q` / `Z` | Air roll left / right |
 | `C` | Cycle camera (`Chase` → `Overview` → `Orbit`) |
+| `Mouse drag` / `Wheel` | Orbit & zoom camera in `Chase` mode (auto-recenters after `1.8 s` idle) |
 | `V` | Toggle `Ball Cam` / `Car Cam` |
 | `P` | Cycle quality preset (`Low` / `Medium` / `High`) |
 | `M` | Toggle procedural audio mute |

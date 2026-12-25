@@ -60,7 +60,7 @@ export class HUD {
 
     const hint = document.createElement('div');
     hint.className = 'hud-hint';
-    hint.textContent = 'WASD drive · Shift boost · Space x2 flip · Ctrl/X drift · Q/Z roll · C cam · V ball cam · P qual · M mute · R restart';
+    hint.textContent = 'WASD drive · Mouse drag/wheel cam · Shift boost · Space x2 flip · Ctrl/X drift · Q/Z roll · C cam · V ball cam · P qual · M mute · R restart';
 
     diag.append(this.statusEl, list, hint);
 

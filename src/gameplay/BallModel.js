@@ -148,6 +148,7 @@ export function buildBallModel(radius = 2.0, anisotropy = 8) {
     metalness: 0.62,
     clearcoat: 0.6,
     clearcoatRoughness: 0.2,
+    envMapIntensity: 1.45,
   });
 
   // 12 dark olive-gunmetal armored pentagon plates (matching Images 1 & 3!)
@@ -161,6 +162,7 @@ export function buildBallModel(radius = 2.0, anisotropy = 8) {
     metalness: 0.72,
     clearcoat: 0.65,
     clearcoatRoughness: 0.18,
+    envMapIntensity: 1.55,
   });
 
   const { hexGeometries, pentGeometries, pentCenters } = buildTruncatedIcosahedronPanels(radius);

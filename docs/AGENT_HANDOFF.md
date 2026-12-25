@@ -1,6 +1,21 @@
-# Agent Handoff — TurboBall (`v0.7.0`)
+# Agent Handoff — TurboBall (`v0.8.0`)
 
-Rollback checkpoints: `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Additions in `v0.8.0` (Photoreal IBL, Volumetric Atmosphere, Wind Grass & Mouse-Look Camera)
+
+- **HDR Procedural Stadium PMREM & 4K Shadows (`src/scene/Lighting.js`, `src/engine/QualitySettings.js`, `src/core/Game.js`):** Upgraded `PMREMGenerator.fromScene` environment dome with sky gradient shader shell, blazing sun core (`6.0×`) + halo (`1.8×`), overhead stadium light bars (`3.5×`), Blue/Orange arena bounce cards (`1.35×`), and glowing horizon torus ring (`2.0×`). Tightened sun shadow frustum to `±58 m` (`near: 12`, `far: 220`, `bias: -0.0003`, `normalBias: 0.045`). Raised `High` preset `shadowMapSize` to `4096` (`Medium: 2048`, `Low: 1024`). Removed unused `pmrem.compileEquirectangularShader()`.
+- **Material Reflections & Post-Processing (`src/scene/Materials.js`, `src/vehicles/CarModel.js`, `src/gameplay/BallModel.js`, `src/engine/PostProcessing.js`, `src/core/Config.js`):** Tuned `envMapIntensity` across stadium surfaces (`pitch: 0.72`, `ramp: 1.25`, `goalFloor: 1.2`, `frame: 1.55`, `steel: 1.35`, `steelLight: 1.6`, `glass: 1.65` at `opacity: 0.14`), vehicle (`paint: 1.75`, `valveCoverRed: 1.45`, `glass: 1.85`, `alloy: 1.9`, `chrome: 2.0`), and armored ball (`hex: 1.45`, `pent: 1.55`). Tuned bloom (`strength: 0.24`, `radius: 0.42`, `threshold: 0.88`), color grading (`uContrast: 1.08`, `uSaturation: 1.12`), and `toneMappingExposure: 1.12`.
+- **Volumetric Sun Shafts & Drifting Dust Motes (`src/scene/Atmosphere.js`, `src/scene/Stadium.js`):** Added 3 angled additive golden light shafts through the dome roof arches and `750` drifting sunlit dust motes in 1 `THREE.Points` draw call, with deduplicated disposal.
+- **10K Wind-Animated Grass (`src/scene/GrassField.js`, `src/scene/Stadium.js`):** Increased instanced tufts from `6,400` → `10,000` (1 draw call), added baked root-to-tip vertex color AO, and GPU vertex-shader wind ripple (`customProgramCacheKey: 'grass-wind-v1'`).
+- **Interactive Mouse-Look Camera (`src/scene/GameCamera.js`, `src/core/Game.js`, `src/ui/HUD.js`):** Added left/right pointer drag (and active pointer-lock `movementX/Y`) orbit around the car (`mouseYaw += dx * 0.0055`, `mousePitch` clamped `[-0.32, 0.92]`), scroll wheel zoom (`7.5..22.0 m`), smooth auto-recenter after `1.8 s` idle, car-focused framing when orbiting, clean listener disposal, and automatic disable in `Overview` / `Orbit` modes so `OrbitControls` never conflicts.
+
+## Verification Results (`v0.8.0`)
+
+- **`npm run build`:** Passed cleanly in `377 ms` (`67` modules, zero errors/warnings; `dist/assets/index-CCsdmFdz.js` `5,270.68 kB` / `1,937.37 kB` gzipped).
+- **Scene, shader & camera audit (Node ESM):** `version: "0.8.0"`, `exposure: 1.12`, `highShadowMap: 4096`, `sunFrustumReach: 58`, `grassCount: 10000`, `hasWindShader: true`, `hasVertexColors: true`, `windAdvanced: true`, `shaftCount: 3`, `moteCount: 750`, `motesAdvanced: true`, `instanced: 13`, `totalInstances: 15801`, `stadiumMeshes: 744`, `carEnv: { paint: 1.75, glass: 1.85, alloyOrRed: 1.9, chrome: 2 }`, `ballHexEnv: 1.45`, `ballPentEnv: 1.55`, camera drag (`startPosX: 0 → afterDragPosX: -3.62`, `afterDragYaw: 0.99`, `afterDragPitch: 0.33`), wheel zoom (`10.4`), auto-recenter (`0.0005`), `disabledYawUnchanged: true`, `listenersCleaned: true`, `V8_AUDIT_OK`.
+
+---
 
 ## Additions in `v0.7.0` (3D Detail & Visual Realism Pass)
 

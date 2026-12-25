@@ -201,17 +201,20 @@ function getSharedCarAssets(anisotropy = 8) {
     metalness: 0.92,
     clearcoat: 0.7,
     clearcoatRoughness: 0.14,
+    envMapIntensity: 1.9,
   });
   const valveCoverRedMat = new THREE.MeshPhysicalMaterial({
     color: '#d92820',
     roughness: 0.26,
     metalness: 0.55,
     clearcoat: 0.9,
+    envMapIntensity: 1.45,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
     color: '#eef3f8',
     roughness: 0.14,
     metalness: 0.96,
+    envMapIntensity: 2.0,
   });
   const rotorMat = new THREE.MeshStandardMaterial({
     color: '#76808c',
@@ -230,6 +233,7 @@ function getSharedCarAssets(anisotropy = 8) {
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     reflectivity: 1.0,
+    envMapIntensity: 1.85,
     transparent: true,
     opacity: 0.62,
   });
@@ -302,6 +306,7 @@ export function buildCarModel({ color = '#126be0', accentColor = '#4eb2ff', anis
     clearcoat: 1.0,
     clearcoatRoughness: 0.045,
     reflectivity: 1.0,
+    envMapIntensity: 1.75,
     normalMap: assets.metalPBR.normalMap,
     normalScale: new THREE.Vector2(0.08, 0.08),
   });

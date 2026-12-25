@@ -2,30 +2,39 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * Single-draw-call 3D instanced grass blade tufts across the Metro Dome pitch.
- * Gives close-up gameplay & boost exhaust light real protruding 3D grass relief
- * (inspired by the foreground turf detail in reference images 1 & 2).
+ * Single-draw-call 3D instanced grass blade tufts (10,000 clusters) with:
+ * - Baked root-to-tip ambient occlusion shading (dark soil base -> sunlit blade tip)
+ * - Gentle GPU vertex-shader wind ripple across the pitch
  */
 function createGrassTuftGeometry() {
   const blades = [];
   const configs = [
-    { x: 0, z: 0, rotY: 0, tilt: 0.2, h: 0.28, w: 0.085 },
-    { x: 0.14, z: 0.08, rotY: 2.1, tilt: 0.26, h: 0.24, w: 0.075 },
-    { x: -0.13, z: 0.09, rotY: 4.1, tilt: 0.24, h: 0.26, w: 0.08 },
-    { x: 0.03, z: -0.14, rotY: 1.05, tilt: 0.28, h: 0.22, w: 0.072 },
+    { x: 0, z: 0, rotY: 0, tilt: 0.22, h: 0.29, w: 0.082 },
+    { x: 0.14, z: 0.08, rotY: 2.1, tilt: 0.27, h: 0.24, w: 0.072 },
+    { x: -0.13, z: 0.09, rotY: 4.1, tilt: 0.25, h: 0.26, w: 0.078 },
+    { x: 0.03, z: -0.14, rotY: 1.05, tilt: 0.28, h: 0.22, w: 0.07 },
   ];
 
   for (const b of configs) {
     const pos = new Float32Array([
       -b.w * 0.5, 0, 0,
       b.w * 0.5, 0, 0,
-      b.w * 0.28, b.h * 0.55, b.tilt * 0.12,
-      -b.w * 0.28, b.h * 0.55, b.tilt * 0.12,
+      b.w * 0.26, b.h * 0.55, b.tilt * 0.12,
+      -b.w * 0.26, b.h * 0.55, b.tilt * 0.12,
       0, b.h, b.tilt * 0.3,
+    ]);
+    // Root-to-tip vertex AO gradient so tufts ground naturally into the soil!
+    const col = new Float32Array([
+      0.38, 0.42, 0.36,
+      0.38, 0.42, 0.36,
+      0.82, 0.86, 0.78,
+      0.82, 0.86, 0.78,
+      1.12, 1.15, 1.02,
     ]);
     const idx = [0, 1, 2, 0, 2, 3, 3, 2, 4];
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx);
     const nonIdx = geo.toNonIndexed();
     nonIdx.rotateY(b.rotY);
@@ -41,17 +50,36 @@ function createGrassTuftGeometry() {
 }
 
 export class GrassField {
-  constructor(arena, colors, count = 6400) {
+  constructor(arena, colors, count = 10000) {
     this.group = new THREE.Group();
     this.group.name = 'pitch-3d-grass';
+    this._uniforms = { uTime: { value: 0 } };
 
     const geo = createGrassTuftGeometry();
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.86,
-      metalness: 0.02,
+      vertexColors: true,
+      roughness: 0.78,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     });
+    // Subtle GPU wind sway only on upper blade vertices (y > 0)
+    mat.customProgramCacheKey = () => 'grass-wind-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this._uniforms.uTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float windPhase = instanceMatrix[3].x * 0.14 + instanceMatrix[3].z * 0.11;
+          #else
+            float windPhase = 0.0;
+          #endif
+          transformed.x += sin(uTime * 2.1 + windPhase) * transformed.y * 0.22;`,
+        );
+    };
 
     this.mesh = new THREE.InstancedMesh(geo, mat, count);
     this.mesh.receiveShadow = true;
@@ -80,22 +108,20 @@ export class GrassField {
       const x = (f1 * 2 - 1) * halfFlatW;
       const z = (f2 * 2 - 1) * halfFlatL;
 
-      // Skip clean white midfield & dark kickoff medallion center disc so painted lines stay crisp!
       if (Math.hypot(x, z) < 9.5) continue;
       if (Math.abs(z) < 2.2) continue;
       if (Math.abs(x) < 2.2 && Math.abs(z) > 9.5) continue;
 
       dummy.position.set(x, 0.0, z);
       dummy.rotation.set(0, f3 * Math.PI * 2, 0);
-      const scale = 0.78 + f3 * 0.62;
+      const scale = 0.78 + f3 * 0.64;
       dummy.scale.set(scale * 1.15, scale, scale * 1.15);
       dummy.updateMatrix();
       this.mesh.setMatrixAt(placed, dummy.matrix);
 
-      // Tint turf subtly to mowing stripe + orange/blue half ambiance
       const stripe = Math.floor(((z + arena.length * 0.5) / arena.length) * 14) % 2 === 0;
       color.copy(stripe ? cA : cB);
-      color.offsetHSL(0, (f3 - 0.5) * 0.06, (f3 - 0.45) * 0.06);
+      color.offsetHSL(0, (f3 - 0.5) * 0.07, (f3 - 0.45) * 0.07);
       if (Math.abs(x) > 10 && Math.abs(x) < 17 && Math.abs(z) > 14 && Math.abs(z) < 38) {
         color.lerp(z > 0 ? cBlue : cOrange, 0.16);
       }
@@ -107,6 +133,10 @@ export class GrassField {
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.group.add(this.mesh);
+  }
+
+  update(dt) {
+    this._uniforms.uTime.value += dt;
   }
 
   dispose() {

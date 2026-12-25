@@ -13,8 +13,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const ColorGradeVignetteShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uContrast: { value: 1.06 },
-    uSaturation: { value: 1.09 },
+    uContrast: { value: 1.08 },
+    uSaturation: { value: 1.12 },
     uWarmth: { value: 0.025 },
     uVignetteStrength: { value: 0.22 },
   },
@@ -106,9 +106,9 @@ export class PostProcessing {
     if (quality.bloom) {
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(this._width, this._height),
-        0.2, // restrained strength so only lights, LEDs, boost & goal bursts bloom
-        0.38,
-        0.95,
+        0.24, // restrained strength so lights, sun glint, boost & goal bursts pop cleanly
+        0.42,
+        0.88,
       );
       this.composer.addPass(this.bloomPass);
     }

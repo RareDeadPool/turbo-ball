@@ -32,7 +32,7 @@ export const CONFIG = Object.freeze({
   app: Object.freeze({
     title: 'TurboBall — Metro Dome',
     containerId: 'app',
-    version: '0.7.0',
+    version: '0.8.0',
   }),
 
   vehicleAssets: Object.freeze({
@@ -50,7 +50,7 @@ export const CONFIG = Object.freeze({
     defaultQuality: 'high', // 'low' | 'medium' | 'high'
     maxPixelRatio: 2,
     shadowsEnabled: true,
-    toneMappingExposure: 1.05,
+    toneMappingExposure: 1.12,
     clearColor: ARENA_COLORS.skyHorizon,
   }),
 
