@@ -1,6 +1,6 @@
 /**
- * Compact arcade scoreboard, telemetry pill (with vehicle/dodge state) & boost gauge HUD.
- * Decoupled from Three.js and Rapier; receives plain data snapshots.
+ * Rocket League-inspired broadcast scoreboard, clock, center kickoff/goal callout,
+ * supersonic speed-lines overlay, compact telemetry pill & boost gauge.
  */
 export class HUD {
   constructor(container) {
@@ -10,6 +10,11 @@ export class HUD {
     this.root = document.createElement('div');
     this.root.className = 'hud-layer';
 
+    // Subtle supersonic radial speed-line vignette (opacity controlled smoothly by car speed!)
+    this._speedLines = document.createElement('div');
+    this._speedLines.className = 'speed-lines';
+
+    // Top-center broadcast scoreboard & live match clock
     const scoreBar = document.createElement('div');
     scoreBar.className = 'scoreboard';
 
@@ -17,16 +22,22 @@ export class HUD {
     this._blueScoreEl.className = 'score-team score-blue';
     this._blueScoreEl.textContent = '0';
 
-    const titleEl = document.createElement('span');
-    titleEl.className = 'score-title';
-    titleEl.textContent = 'METRO DOME';
+    this._clockEl = document.createElement('span');
+    this._clockEl.className = 'score-clock';
+    this._clockEl.textContent = '5:00';
 
     this._orangeScoreEl = document.createElement('span');
     this._orangeScoreEl.className = 'score-team score-orange';
     this._orangeScoreEl.textContent = '0';
 
-    scoreBar.append(this._blueScoreEl, titleEl, this._orangeScoreEl);
+    scoreBar.append(this._blueScoreEl, this._clockEl, this._orangeScoreEl);
 
+    // Bold center callout (3 / 2 / 1 / GO! / GOAL! / OVERTIME! / POWER SHOT!)
+    this._calloutEl = document.createElement('div');
+    this._calloutEl.className = 'center-callout';
+    this._calloutEl.textContent = '';
+
+    // Compact top-left telemetry pill
     const diag = document.createElement('aside');
     diag.className = 'hud';
     diag.setAttribute('aria-label', 'TurboBall diagnostics');
@@ -47,10 +58,11 @@ export class HUD {
 
     const hint = document.createElement('div');
     hint.className = 'hud-hint';
-    hint.textContent = 'WASD drive · Shift boost · Space x2 front flip · Ctrl/X drift · Q/Z roll · C cam · V ball cam · P qual · M mute · B kick · R reset';
+    hint.textContent = 'WASD drive · Shift boost · Space x2 flip (+WASD dir) · Ctrl/X drift · Q/Z roll · C cam · V ball cam · P qual · M mute · R restart';
 
     diag.append(this.statusEl, list, hint);
 
+    // Bottom-right circular-feeling arcade boost meter
     const boostWrap = document.createElement('div');
     boostWrap.className = 'boost-meter';
     const boostLabel = document.createElement('div');
@@ -66,7 +78,7 @@ export class HUD {
     barTrack.appendChild(this._boostFill);
     boostWrap.append(boostLabel, this._boostValue, barTrack);
 
-    this.root.append(scoreBar, diag, boostWrap);
+    this.root.append(this._speedLines, scoreBar, this._calloutEl, diag, boostWrap);
     this.container.appendChild(this.root);
   }
 
@@ -74,11 +86,39 @@ export class HUD {
     this.statusEl.textContent = text;
   }
 
-  update({ fps, scores, boost, carSpeed, carState, dodgeReady, cameraMode, qualityLabel, drawCalls }) {
+  setCallout(text, accent = 'amber') {
+    this._calloutEl.textContent = text;
+    this._calloutEl.dataset.accent = accent;
+    this._calloutEl.classList.toggle('visible', Boolean(text));
+  }
+
+  setSupersonicIntensity(amount = 0) {
+    const clamped = Math.max(0, Math.min(1, amount));
+    this._speedLines.style.opacity = clamped.toFixed(2);
+    this.root.classList.toggle('is-supersonic', clamped > 0.35);
+  }
+
+  update({
+    fps,
+    scores,
+    clock,
+    overtime,
+    boost,
+    carSpeed,
+    carState,
+    dodgeReady,
+    cameraMode,
+    qualityLabel,
+    drawCalls,
+  }) {
     this._fpsValue.textContent = fps.toFixed(0);
     if (scores) {
       this._blueScoreEl.textContent = String(scores.blue);
       this._orangeScoreEl.textContent = String(scores.orange);
+    }
+    if (clock) {
+      this._clockEl.textContent = overtime ? `OT ${clock}` : clock;
+      this._clockEl.classList.toggle('is-overtime', Boolean(overtime));
     }
     const clampedBoost = Math.max(0, Math.min(100, Math.round(boost)));
     this._boostValue.textContent = String(clampedBoost);

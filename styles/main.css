@@ -1,11 +1,11 @@
 :root {
   --bg-color: #d4b082;
-  --hud-bg: rgba(20, 26, 34, 0.78);
-  --hud-border: rgba(232, 238, 245, 0.22);
+  --hud-bg: rgba(16, 22, 30, 0.8);
+  --hud-border: rgba(232, 238, 245, 0.24);
   --text-primary: #f2f5f8;
   --text-secondary: #c4ceda;
   --blue: #1b8cff;
-  --orange: #f57a1f;
+  --orange: #e84b1f;
   --amber: #ffb238;
   --error-bg: rgba(30, 12, 16, 0.92);
   --error-border: rgba(248, 113, 113, 0.45);
@@ -51,6 +51,23 @@ body {
   user-select: none;
 }
 
+/* Subtle supersonic radial speed-line overlay (never blocks view) */
+.speed-lines {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.14s ease-out;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0) 56%, rgba(120, 200, 255, 0.14) 85%, rgba(255, 255, 255, 0.24) 100%),
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(255, 255, 255, 0.08) 0deg 0.8deg,
+      rgba(255, 255, 255, 0) 0.8deg 9deg
+    );
+  mask-image: radial-gradient(circle at 50% 50%, transparent 50%, black 88%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 50%, black 88%);
+}
+
 .scoreboard {
   position: fixed;
   top: 14px;
@@ -58,45 +75,84 @@ body {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 6px 14px;
+  gap: 10px;
+  padding: 5px 12px;
   border-radius: 10px;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
 }
 
 .score-team {
-  min-width: 38px;
+  min-width: 42px;
   padding: 2px 10px;
   border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
   text-align: center;
   color: #fff;
 }
 
 .score-blue {
-  background: linear-gradient(135deg, #1b8cff, #0e5bb5);
+  background: linear-gradient(135deg, #1b8cff, #0c52ad);
 }
 
 .score-orange {
-  background: linear-gradient(135deg, #f57a1f, #b84a0b);
+  background: linear-gradient(135deg, #f5621f, #b02512);
 }
 
-.score-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--text-secondary);
+.score-clock {
+  min-width: 78px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.score-clock.is-overtime {
+  color: var(--amber);
+}
+
+.center-callout {
+  position: fixed;
+  top: 28%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.88);
+  font-size: clamp(32px, 5vw, 64px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.58), 0 0 18px rgba(255, 178, 56, 0.45);
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.center-callout.visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.center-callout[data-accent='blue'] {
+  color: #84ccff;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65), 0 0 24px rgba(27, 140, 255, 0.8);
+}
+
+.center-callout[data-accent='orange'] {
+  color: #ffae6e;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65), 0 0 24px rgba(245, 98, 31, 0.8);
 }
 
 .hud {
   position: fixed;
   top: 14px;
   left: 14px;
-  max-width: 245px;
+  max-width: 248px;
   padding: 10px 12px;
   border: 1px solid var(--hud-border);
   border-radius: 8px;
@@ -141,15 +197,21 @@ body {
 
 .boost-meter {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
-  width: 150px;
+  right: 22px;
+  bottom: 22px;
+  width: 158px;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
   text-align: right;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.is-supersonic .boost-meter {
+  border-color: rgba(78, 178, 255, 0.72);
+  box-shadow: 0 0 22px rgba(78, 178, 255, 0.45);
 }
 
 .boost-label {
@@ -161,26 +223,26 @@ body {
 
 .boost-value {
   font-family: var(--font-mono);
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.05;
   color: var(--amber);
 }
 
 .boost-track {
   margin-top: 6px;
   width: 100%;
-  height: 7px;
+  height: 8px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
 }
 
 .boost-fill {
-  width: 45%;
+  width: 50%;
   height: 100%;
-  background: linear-gradient(90deg, var(--orange), var(--amber));
-  transition: width 0.06s linear;
+  background: linear-gradient(90deg, #f5621f, #ffb238, #ffe58a);
+  transition: width 0.05s linear;
 }
 
 .error-overlay {

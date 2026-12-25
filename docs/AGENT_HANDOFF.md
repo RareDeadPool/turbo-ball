@@ -1,6 +1,25 @@
-# Agent Handoff — TurboBall (`v0.5.0`)
+# Agent Handoff — TurboBall (`v0.6.0`)
 
 Rollback checkpoints: `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Additions in `v0.6.0` (Rocket League Realism Pass)
+
+- **Physics-Driven 1v1 Bot AI (`src/vehicles/BotAI.js`):** Drives the Torch Red Challenger through the same `CarController` & Rapier physics (no cheating/teleporting): kickoff rush, ball-to-goal attack alignment, danger defense rotation, and timed jump/flip strikes.
+- **8-Directional Dodge Flips (`src/vehicles/CarController.js`):** Neutral `Space x2` or `W` = Front Flip; `S` = Back Flip; `A`/`D` = Left/Right Side Flip; `W/S + A/D` = Diagonal Flip.
+- **Full Match Loop (`src/gameplay/Match.js`):** `3-2-1-GO!` kickoff countdown (locks cars until `GO!`), `5:00` countdown clock, golden-goal **Overtime** (`OT +0:00`), match-end winner callout, and `R` full restart.
+- **Ball Drop Ring, Ground Contact Shadows & Team Chevrons (`src/effects/ArenaIndicators.js`):** Height-scaled ball projection ring on the turf, soft radial contact shadows under the ball & both cars, and floating team chevrons.
+- **Supersonic Feedback (`src/core/Game.js`, `styles/main.css`):** Crossing `39 m/s` triggers boom burst, camera punch, twin rear-tire supersonic ribbon trails, and subtle radial edge speed lines.
+- **Multi-Layered Goal Explosion (`src/effects/GoalEffects.js`, `Game.triggerGoalEffect`):** Expanding translucent shockwave dome sphere + bright ring + point light flash + **radial physics knockback blast** on nearby cars + stadium horn.
+- **Broadcast HUD (`src/ui/HUD.js`, `styles/main.css`):** Top-center score/clock bar, bold center callouts (`3 / 2 / 1 / GO! / POWER SHOT! / BLUE SCORES! / OVERTIME!`), supersonic glow boost meter, and countdown beeps in `AudioManager.js`.
+
+## Verification Results (`v0.6.0`)
+
+- **`npm run build`:** Passed cleanly in `640 ms` (`65` modules, zero errors/warnings; `dist/assets/index-BZafRb7c.js` `5,254.97 kB` / `1,932.63 kB` gzipped).
+- **1v1 realism test (Node ESM + Rapier):**
+  - Countdown/OT: `[2, 1, 0, -1]`, `enteredOT: true`, clock `"+0:00"`.
+  - Bot AI kickoff & strike: `botStartZ: -34` → `botEndZ: 45`, `botTouchedBall: true`, ball entered Blue goal (`z: 54.83`, speed `21.98 m/s`).
+  - Directional flips: `front { vx: 0, vz: -19.49 }`, `back { vx: 0, vz: +19.49 }`, `right { vx: +19.49, vz: 0 }`, `left { vx: -19.49, vz: 0 }`.
+  - Goal explosion sphere + ring verified (`goalBlastSphereAndRing: true`).
 
 ---
 

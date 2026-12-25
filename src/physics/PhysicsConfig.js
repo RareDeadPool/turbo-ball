@@ -90,10 +90,18 @@ export const PHYSICS_CONFIG = Object.freeze({
     flipRecoveryStrength: 7.5,
     landingRecovery: 0.12,
     flipCooldown: 0.1,
-    // Boost tuning.
+    // Boost & supersonic tuning.
     boostCapacity: 100,
     boostStartAmount: 50,
     boostBurnRate: 28,
+    supersonicSpeed: 39,
+  }),
+  match: Object.freeze({
+    durationSeconds: 300, // 5:00 regulation match
+    kickoffCountdownSeconds: 3.0,
+    goalResetDelay: 2.8,
+    goalBlastForce: 34,
+    goalBlastRadius: 48,
   }),
   boostPads: Object.freeze({
     largeAmount: 100,

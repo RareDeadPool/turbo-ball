@@ -86,6 +86,20 @@ export class AudioManager {
     }
   }
 
+  playCountdownBeep(isGo = false) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isGo ? 880 : 440, t);
+    gain.gain.setValueAtTime(isGo ? 0.22 : 0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (isGo ? 0.34 : 0.16));
+    osc.connect(gain).connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + (isGo ? 0.36 : 0.18));
+  }
+
   playBoostPickup(isLarge = false) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;

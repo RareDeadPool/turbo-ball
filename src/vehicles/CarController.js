@@ -356,7 +356,7 @@ export class CarController {
       this.state = 'airborne';
     }
 
-    // SECOND DISTINCT SPACE PRESS while airborne within dodgeWindow -> FRONT FLIP!
+    // SECOND DISTINCT SPACE PRESS while airborne within dodgeWindow -> DIRECTIONAL DODGE / FRONT FLIP!
     if (
       consumeJump &&
       this.dodgeAvailable &&
@@ -372,33 +372,44 @@ export class CarController {
       this.lastFlipCount += 1;
       this.car.justFlipped = true;
 
-      // Compute forward horizontal heading and local right axis (cross(worldUp, fwdXZ)).
+      // Compute horizontal forward & right basis vectors.
       const horizLen = Math.hypot(carForward.x, carForward.z);
       const fwdXZ = horizLen > 0.1
         ? { x: carForward.x / horizLen, y: 0, z: carForward.z / horizLen }
         : { x: carForward.x, y: carForward.y, z: carForward.z };
-      this._flipDir = fwdXZ;
-      this._flipAxis = normalize(cross({ x: 0, y: 1, z: 0 }, fwdXZ));
+      const rightXZ = normalize(cross({ x: 0, y: 1, z: 0 }, fwdXZ));
 
-      // Flatten vertical momentum briefly + apply genuine forward dodge impulse via Rapier!
+      // Default neutral Space x2 = Front Flip; holding S/A/D selects Back / Side / Diagonal dodge!
+      const hasDir = Math.abs(throttle) > 0 || Math.abs(rawSteer) > 0;
+      const dFwd = hasDir ? throttle : 1;
+      const dSide = hasDir ? -rawSteer : 0; // rightXZ points car-left when derived from up x fwd
+      const dodgeDir = normalize({
+        x: fwdXZ.x * dFwd + rightXZ.x * dSide,
+        y: 0,
+        z: fwdXZ.z * dFwd + rightXZ.z * dSide,
+      });
+      this._flipDir = dodgeDir;
+      // Rotation axis perpendicular to dodgeDir in XZ plane (pitches nose forward/down into dodgeDir!)
+      this._flipAxis = normalize(cross({ x: 0, y: 1, z: 0 }, dodgeDir));
+
+      // Flatten vertical momentum briefly + apply genuine directional dodge impulse via Rapier!
       const mass = body.mass();
       body.setLinvel(
         {
           x: vel.x,
-          y: Math.max(vel.y * 0.2, 1.4),
+          y: Math.max(vel.y * 0.2, 1.5),
           z: vel.z,
         },
         true,
       );
       body.applyImpulse(
         {
-          x: fwdXZ.x * cfg.forwardDodgeImpulse * mass,
-          y: 1.4 * mass,
-          z: fwdXZ.z * cfg.forwardDodgeImpulse * mass,
+          x: dodgeDir.x * cfg.forwardDodgeImpulse * mass,
+          y: 1.45 * mass,
+          z: dodgeDir.z * cfg.forwardDodgeImpulse * mass,
         },
         true,
       );
-      // Apply initial pitch angular velocity around local right axis (nose forward & down).
       body.setAngvel(
         {
           x: this._flipAxis.x * cfg.frontFlipTorque,

@@ -1,6 +1,6 @@
-# TurboBall — Metro Dome (`v0.5.0`)
+# TurboBall — Metro Dome (`v0.6.0`)
 
-Browser-based 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.188.0`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
+Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.188.0`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
 
 ## Quick Start
 
@@ -9,18 +9,16 @@ npm install
 npm run dev
 ```
 
-To use your actual Dodge Challenger GT `.glb` model, drop it at:
-`public/assets/models/dodge_challenger_gt.glb`
-`VehicleAssetLoader.js` will automatically load, normalize, orient, attach wheel pivots, apply team paint variants, and replace the procedural fallback model at runtime.
+Drop your Dodge Challenger GT `.glb` at `public/assets/models/dodge_challenger_gt.glb` to automatically replace the reference-matched procedural widebody fallback via `VehicleAssetLoader.js`.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | `W`/`A`/`S`/`D` or Arrows | Drive, speed-sensitive steer & air pitch/yaw |
-| `Shift` | Boost (actual acceleration force + dual exhaust flames + motion trail) |
-| **`Space` (1st press)** | Jump |
-| **`Space` (2nd distinct press while airborne, ≤ 1.2s)** | **Front-flip / forward dodge** (real Rapier forward impulse & 360° pitch flip) |
+| `Shift` | Boost (supersonic tire trails & radial speed lines at ≥ 39 m/s) |
+| `Space` (1st press) | Jump |
+| `Space` (2nd press airborne) | **Front Flip** (neutral or `W`), **Back Flip** (`S`), **Side Flip** (`A`/`D`), **Diagonal Flip** (`W/S + A/D`) |
 | `Ctrl` / `X` | Handbrake / powerslide drift (soft rear tyre smoke + skid marks) |
 | `Q` / `Z` | Air roll left / right |
 | `C` | Cycle camera (`Chase` → `Overview` → `Orbit`) |
@@ -28,8 +26,8 @@ To use your actual Dodge Challenger GT `.glb` model, drop it at:
 | `P` | Cycle quality preset (`Low` / `Medium` / `High`) |
 | `M` | Toggle procedural audio mute |
 | `B` | Test-kick ball |
-| `G` | Trigger goal celebration burst |
-| `R` | Reset kickoff |
+| `G` | Trigger goal explosion |
+| `R` | Restart full match (`5:00`, `3-2-1-GO!`, golden-goal OT) |
 
 ## Documentation
 
