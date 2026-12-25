@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { yawToQuaternion } from '../physics/PhysicsWorld.js';
-import { buildCarModel } from './CarModel.js';
+import { buildIceCharger } from '../graphics/IceChargerModel.js';
 import { tryLoadVehicleGLTF } from './VehicleAssetLoader.js';
 
 /**
@@ -34,7 +34,7 @@ export class Car {
     this.wheelStates = [0, 0, 0, 0];
     this.wheelContacts = [null, null, null, null];
 
-    const built = model ?? buildCarModel({ color, accentColor });
+    const built = model ?? buildIceCharger({ color, accentColor });
     this.assetSource = built.source ?? 'procedural-challenger';
     this.hasAnimatedWheels = built.hasAnimatedWheels ?? true;
     this.wheelContactOffsets = built.wheelContactOffsets ?? [

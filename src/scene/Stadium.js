@@ -17,7 +17,8 @@ import { buildArenaShell } from './ArenaShell.js';
 import { buildArenaStructures } from './ArenaStructures.js';
 import { CitySkyline } from './CitySkyline.js';
 import { BoostPads } from './BoostPads.js';
-import { GrassField } from './GrassField.js';
+import { StadiumTurf } from '../graphics/StadiumTurf.js';
+import { mergeStatic } from '../graphics/mergeStatic.js';
 import { Atmosphere } from './Atmosphere.js';
 
 /**
@@ -83,7 +84,8 @@ export class Stadium {
     this.boostPads = new BoostPads(boostPadSpecs, this.materials);
     this.group.add(this.boostPads.group);
 
-    this.grass = new GrassField(config.arena, config.colors, 10000);
+    this.grass = new StadiumTurf(config.arena, this.shellGroup.getObjectByName('arena-turf-floor'));
+    [this.skyline.group, this.shellGroup, this.structuresGroup].forEach(mergeStatic);
     this.group.add(this.grass.group);
 
     this.atmosphere = new Atmosphere(config.arena, config.lighting.sunPosition);

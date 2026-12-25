@@ -31,10 +31,10 @@ export class PostProcessing {
     if (quality.bloom) {
       effects.push(
         new BloomEffect({
-          luminanceThreshold: 1.0,
+          luminanceThreshold: 1.05,
           luminanceSmoothing: 0.15,
           mipmapBlur: true,
-          intensity: 0.9,
+          intensity: 0.85,
           radius: 0.7,
         }),
       );

@@ -161,6 +161,8 @@ export class Game {
       );
       this.sceneManager.add(this.stadium.group, 'environment');
 
+      this.stadium.grass.setQuality(this.quality.id);
+
       this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium, {
         renderer: this.renderer.instance,
         scene: this.sceneManager.scene,
@@ -347,6 +349,7 @@ export class Game {
     const idx = QUALITY_ORDER.indexOf(this.quality.id);
     this.quality = getQualityPreset(QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length]);
     this.renderer?.setQuality(this.quality);
+    this.stadium?.grass?.setQuality(this.quality.id);
     if (this.lighting?.sunLight) {
       this.lighting.sunLight.shadow.mapSize.setScalar(this.quality.shadowMapSize);
       this.lighting.sunLight.shadow.map?.dispose();
@@ -532,18 +535,7 @@ export class Game {
   _handleCountdownTick(val) {
     if (val === -1) {
       this._showCallout('OVERTIME!', 'amber', 1.6);
-      this.arenaVfx?.goal(targetEnd);
-    for (const color of ['#ffffff', '#ffd23f', '#ff4fa3', '#45e0ff']) {
-      this.particles?.burst(blastOrigin, {
-        count: Math.round(24 * this.quality.particleScale),
-        speed: 18,
-        color,
-        life: 1.6,
-        startScale: 0.5,
-        gravity: -9,
-      });
-    }
-    this.audio?.playGoalHorn();
+      this.audio?.playGoalHorn();
     } else if (val > 0) {
       this._showCallout(String(val), 'amber', 0.9);
       this.audio?.playCountdownBeep(false);
@@ -557,17 +549,6 @@ export class Game {
     const label = winner === 'blue' ? `BLUE WINS ${scores.blue}–${scores.orange}!` : `ORANGE WINS ${scores.orange}–${scores.blue}!`;
     this._showCallout(label, winner, 999);
     this.hud?.setStatus('Match Over — Press R');
-    this.arenaVfx?.goal(targetEnd);
-    for (const color of ['#ffffff', '#ffd23f', '#ff4fa3', '#45e0ff']) {
-      this.particles?.burst(blastOrigin, {
-        count: Math.round(24 * this.quality.particleScale),
-        speed: 18,
-        color,
-        life: 1.6,
-        startScale: 0.5,
-        gravity: -9,
-      });
-    }
     this.audio?.playGoalHorn();
   }
 

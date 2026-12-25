@@ -1,6 +1,21 @@
-# Agent Handoff — TurboBall (`v0.8.0` + `turboball-vfx` Integration)
+# Agent Handoff — TurboBall (`v0.8.0` + `turboball-v2` Integration)
 
 Rollback checkpoints: `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Integrated Package: `turboball-v2` (`src/graphics/*`)
+
+- **Ice-Charger Vehicle (`src/graphics/IceChargerModel.js`, `src/vehicles/Car.js`):** Replaced procedural fallback (`buildCarModel` → `buildIceCharger`, `12,308` tris in `22` meshes): gunmetal metallic paint with matte-black center racing stripe, bump grain & panel seams, riveted armor window framing, quad round halo headlights, twin rear-deck turbines with additive shader-animated blue→orange plasma afterburners + rear `PointLight`, 10-spoke machined rims, treaded bump-mapped rubber tires, and team-colored side/caliper/nozzle accents (`ownedMaterials: 12`, `4` articulated wheels). `VehicleAssetLoader.js` still automatically overrides it if `/assets/models/dodge_challenger_gt.glb` is supplied.
+- **55K Distance-Culled Turf (`src/graphics/StadiumTurf.js`, `src/scene/Stadium.js`, `src/core/Game.js`):** Replaced `GrassField` in `Stadium` with `StadiumTurf`, replacing `arena-turf-floor` material with a crisp pitch texture (`1312×2048`) and instancing up to **`55,000`** (`high`) / `40,000` (`medium`) / `15,000` (`low`) curved 3-blade grass tufts sampling the pitch texture, with wind ripple, distance falloff, fog, and `uPush[3]` car/ball depression (quality synced on init and `P` key cycle).
+- **Static Mesh Batching (`src/graphics/mergeStatic.js`, `src/scene/Stadium.js`, `src/scene/ArenaStructures.js`):** Merges static unnamed opaque meshes sharing material/shadow flags inside `skyline.group`, `shellGroup`, and `structuresGroup` — cutting stadium meshes from **`744` → `155`**. Named `monument-ring-pos` / `monument-ring-neg` in `ArenaStructures.js` so animated spinning rings are excluded from merging.
+- **Texture Helper (`src/graphics/TextureFactory.js`):** Shared `canvasTex` and `speckle` utilities.
+- **Bloom & Bugfixes (`src/engine/PostProcessing.js`, `src/core/Game.js`):** Retuned `BloomEffect` (`luminanceThreshold: 1.05`, `intensity: 0.85`). Fixed a regression from the previous `turboball-vfx` edit where `arenaVfx?.goal(targetEnd)` + confetti burst had been accidentally injected into `_handleCountdownTick()` and `_handleMatchEnd()` (causing `ReferenceError: targetEnd is not defined` on Overtime/Match End).
+
+## Verification Results (`turboball-v2` Integration)
+
+- **`npm run build`:** Passed cleanly in `604 ms` (`60` modules, zero errors/warnings; `dist/assets/index-DJJ8DvYI.js` `5,341.82 kB` / `1,965.46 kB` gzipped).
+- **Headless audit (Node ESM):** `targetEndHits: 1`, `stadiumMeshCountAfterMerge: 155`, `stadiumNullGeos: 0`, `monumentRingsPreserved: true`, `turfInstances: { high: 55000, medium: 40000, low: 15000 }`, `car: { source: "procedural-ice-muscle", meshCount: 22, nullGeos: 0, tris: 12308, wheels: 4, exhausts: 2, hasBoostLight: true, flamesCount: 1, ownedMaterials: 12, bounds: [2.45, 1.4, 6.91] }`, `V2_AUDIT_OK`.
+
+---
 
 ## Integrated Package: `turboball-vfx` (`postprocessing` + `ArenaVFX`)
 

@@ -404,6 +404,7 @@ export function buildArenaStructures(arenaData, materials, box) {
       new THREE.TorusGeometry(3.2, 0.22, 10, 28),
       sx > 0 ? materials.teamBlue : materials.teamOrange,
     );
+    innerRing.name = `monument-ring-${sx > 0 ? 'pos' : 'neg'}`;
     innerRing.position.set(0, 22.8, 0);
     mon.add(innerRing);
     const orb = new THREE.Mesh(
