@@ -53,7 +53,7 @@ export class GrassField {
   constructor(arena, colors, count = 10000) {
     this.group = new THREE.Group();
     this.group.name = 'pitch-3d-grass';
-    this._uniforms = { uTime: { value: 0 } };
+    this._uniforms = { uTime: { value: 0 }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 99, 0)) } };
 
     const geo = createGrassTuftGeometry();
     const mat = new THREE.MeshStandardMaterial({
@@ -63,12 +63,13 @@ export class GrassField {
       metalness: 0.04,
       side: THREE.DoubleSide,
     });
-    // Subtle GPU wind sway only on upper blade vertices (y > 0)
-    mat.customProgramCacheKey = () => 'grass-wind-v1';
+    // Subtle GPU wind sway only on upper blade vertices (y > 0) + depression under cars & ball
+    mat.customProgramCacheKey = () => 'grass-wind-push-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._uniforms.uTime;
+      shader.uniforms.uPush = this._uniforms.uPush;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uPush[3];')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -77,7 +78,13 @@ export class GrassField {
           #else
             float windPhase = 0.0;
           #endif
-          transformed.x += sin(uTime * 2.1 + windPhase) * transformed.y * 0.22;`,
+          transformed.x += sin(uTime * 2.1 + windPhase) * transformed.y * 0.22;
+          #ifdef USE_INSTANCING
+          for (int i = 0; i < 3; i++) {
+            float w = (1.0 - smoothstep(1.2, 3.2, distance(instanceMatrix[3].xz, uPush[i].xz))) * step(uPush[i].y, 3.5);
+            transformed.y *= 1.0 - 0.75 * w;
+          }
+          #endif`,
         );
     };
 
@@ -133,6 +140,10 @@ export class GrassField {
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.group.add(this.mesh);
+  }
+
+  setPushers(points) {
+    points.slice(0, this._uniforms.uPush.value.length).forEach((p, i) => this._uniforms.uPush.value[i].copy(p));
   }
 
   update(dt) {

@@ -30,6 +30,7 @@ import { disposeSharedCarAssets } from '../vehicles/CarModel.js';
 import { CarController } from '../vehicles/CarController.js';
 import { BotAI } from '../vehicles/BotAI.js';
 import { InputManager } from '../input/InputManager.js';
+import { ArenaVFX } from '../vfx/ArenaVFX.js';
 import { HUD } from '../ui/HUD.js';
 
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
@@ -59,6 +60,7 @@ export class Game {
     this.resizeManager = null;
     this.stadium = null;
     this.lighting = null;
+    this.arenaVfx = null;
     this.goalEffects = null;
     this.particles = null;
     this.smoke = null;
@@ -93,6 +95,8 @@ export class Game {
     this._smokeEmitTimer = 0;
     this._powerShotActive = false;
     this._wasSupersonic = false;
+    this._trailFast = false;
+    this._aberration = 0;
     this._elapsed = 0;
     this._botControls = {};
 
@@ -163,6 +167,9 @@ export class Game {
         shadowMapSize: this.quality.shadowMapSize,
       });
       this.sceneManager.add(this.lighting.group, 'lighting');
+
+      this.arenaVfx = new ArenaVFX(PHYSICS_CONFIG.arena, this.stadium.floodlightAnchors);
+      this.sceneManager.add(this.arenaVfx.group, 'gameplay');
 
       this.goalEffects = new GoalEffects(CONFIG.stadium);
       this.sceneManager.add(this.goalEffects.group, 'gameplay');
@@ -428,6 +435,17 @@ export class Game {
       }
     }
 
+    this.arenaVfx?.goal(targetEnd);
+    for (const color of ['#ffffff', '#ffd23f', '#ff4fa3', '#45e0ff']) {
+      this.particles?.burst(blastOrigin, {
+        count: Math.round(24 * this.quality.particleScale),
+        speed: 18,
+        color,
+        life: 1.6,
+        startScale: 0.5,
+        gravity: -9,
+      });
+    }
     this.audio?.playGoalHorn();
   }
 
@@ -490,6 +508,7 @@ export class Game {
     this.botTrail?.dispose(); this.botTrail = null;
     this.supersonicTrailL?.dispose(); this.supersonicTrailL = null;
     this.supersonicTrailR?.dispose(); this.supersonicTrailR = null;
+    this.arenaVfx?.dispose(); this.arenaVfx = null;
     this.goalEffects?.dispose(); this.goalEffects = null;
     this.stadium?.dispose(); this.stadium = null;
     this.lighting?.dispose(); this.lighting = null;
@@ -513,7 +532,18 @@ export class Game {
   _handleCountdownTick(val) {
     if (val === -1) {
       this._showCallout('OVERTIME!', 'amber', 1.6);
-      this.audio?.playGoalHorn();
+      this.arenaVfx?.goal(targetEnd);
+    for (const color of ['#ffffff', '#ffd23f', '#ff4fa3', '#45e0ff']) {
+      this.particles?.burst(blastOrigin, {
+        count: Math.round(24 * this.quality.particleScale),
+        speed: 18,
+        color,
+        life: 1.6,
+        startScale: 0.5,
+        gravity: -9,
+      });
+    }
+    this.audio?.playGoalHorn();
     } else if (val > 0) {
       this._showCallout(String(val), 'amber', 0.9);
       this.audio?.playCountdownBeep(false);
@@ -527,6 +557,17 @@ export class Game {
     const label = winner === 'blue' ? `BLUE WINS ${scores.blue}–${scores.orange}!` : `ORANGE WINS ${scores.orange}–${scores.blue}!`;
     this._showCallout(label, winner, 999);
     this.hud?.setStatus('Match Over — Press R');
+    this.arenaVfx?.goal(targetEnd);
+    for (const color of ['#ffffff', '#ffd23f', '#ff4fa3', '#45e0ff']) {
+      this.particles?.burst(blastOrigin, {
+        count: Math.round(24 * this.quality.particleScale),
+        speed: 18,
+        color,
+        life: 1.6,
+        startScale: 0.5,
+        gravity: -9,
+      });
+    }
     this.audio?.playGoalHorn();
   }
 
@@ -576,6 +617,7 @@ export class Game {
     const strength = Math.min(1.0, Math.max(0.25, ballSpeed / 30));
 
     this.ball?.triggerImpactFlash(isDodgeHit ? 1.45 : strength);
+    if (isDodgeHit || strength > 0.75) this.loop?.hitStop(0.04);
     if (isPlayerHit || isDodgeHit) {
       this.chaseCamera?.addShake(isDodgeHit ? 0.85 : strength * 0.42);
     }
@@ -617,6 +659,10 @@ export class Game {
     this._prevBallSpeed = 0;
     this._powerShotActive = false;
     this._wasSupersonic = false;
+    this._trailFast = false;
+    this._aberration = 0;
+    this.carTrail?.setColor('#4eb2ff');
+    this.renderer?.postProcessing?.setAberration(0);
     this.chaseCamera?.reset();
     this._showCallout('3', 'amber', 0.9);
   }
@@ -820,6 +866,32 @@ export class Game {
       lateralSlip: car?.lateralSlip ?? 0,
       grounded: car?.grounded ?? false,
     });
+
+    this.arenaVfx?.update(dt, this.ball.mesh, [this.playerCar.mesh, this.opponentCar.mesh]);
+    this.stadium.grass?.setPushers([
+      this.ball.mesh.position,
+      this.playerCar.mesh.position,
+      this.opponentCar.mesh.position,
+    ]);
+    if (car) {
+      const { x, y, z } = car.mesh.position;
+      const { width, length } = PHYSICS_CONFIG.arena;
+      const speed = car.currState.speed;
+      const nearWall = Math.abs(x) > width / 2 - 1.8 || Math.abs(z) > length / 2 - 1.8;
+      if (nearWall && speed > 8 && Math.random() < 0.6 * this.quality.particleScale) {
+        this.particles?.burst({ x, y, z }, { count: 3, speed: 9, color: '#ffc45c', life: 0.3, startScale: 0.25, gravity: -16 });
+      }
+      if (car.grounded && car.lateralSlip > 5 && Math.random() < 0.35 * this.quality.particleScale) {
+        this.particles?.burst({ x, y: 0.3, z }, { count: 2, speed: 5, color: '#4f9a36', life: 0.5, startScale: 0.22, gravity: -14 });
+      }
+      const fast = speed >= PHYSICS_CONFIG.vehicle.supersonicSpeed;
+      if (fast !== this._trailFast) {
+        this._trailFast = fast;
+        this.carTrail?.setColor(fast ? '#c86bff' : '#4eb2ff');
+      }
+      this._aberration = THREE.MathUtils.damp(this._aberration ?? 0, fast ? 0.0022 : 0, 5, dt);
+      this.renderer?.postProcessing?.setAberration(this._aberration);
+    }
 
     this.stadium.update(dt);
     this.lighting.update(dt);

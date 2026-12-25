@@ -30,6 +30,7 @@ export class GameLoop {
     this._frameCount = 0;
     this._fixedStepCount = 0;
     this._elapsedTime = 0;
+    this._hold = 0;
 
     this._tick = this._tick.bind(this);
   }
@@ -72,8 +73,14 @@ export class GameLoop {
     }
   }
 
+  /** Briefly freezes simulation for impact feel; rendering continues. */
+  hitStop(seconds) {
+    this._hold = seconds;
+  }
+
   resetTiming() {
     this._accumulator = 0;
+    this._hold = 0;
     this._lastTimestamp = performance.now();
   }
 
@@ -97,7 +104,8 @@ export class GameLoop {
     // Clamp large frame gaps (e.g. tab switch or debugger pause) to avoid physics spirals.
     const frameDelta = Math.min(Math.max(rawDelta, 0), this.maxFrameDelta);
     this._elapsedTime += frameDelta;
-    this._accumulator += frameDelta;
+    if (this._hold > 0) this._hold -= frameDelta;
+    else this._accumulator += frameDelta;
 
     let steps = 0;
     while (this._accumulator >= this.fixedTimeStep && steps < this.maxSubSteps) {

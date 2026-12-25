@@ -11,11 +11,7 @@ export class SceneManager {
     this.scene.background = new THREE.Color(sceneConfig.backgroundColor);
 
     if (sceneConfig.fog?.enabled) {
-      this.scene.fog = new THREE.Fog(
-        sceneConfig.fog.color,
-        sceneConfig.fog.near,
-        sceneConfig.fog.far,
-      );
+      this.scene.fog = new THREE.FogExp2(sceneConfig.fog.color, 0.0022);
     }
 
     this.layers = Object.freeze({

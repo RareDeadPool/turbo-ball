@@ -1,6 +1,27 @@
-# Agent Handoff — TurboBall (`v0.8.0`)
+# Agent Handoff — TurboBall (`v0.8.0` + `turboball-vfx` Integration)
 
-Rollback checkpoints: `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Integrated Package: `turboball-vfx` (`postprocessing` + `ArenaVFX`)
+
+- **Dependencies (`package.json`):** Added `postprocessing@^6.39.6` and pinned `three@^0.187.0` (required by `postprocessing@6.39.6` peer range `>=0.168.0 <0.188.0`).
+- **New VFX Module (`src/vfx/ArenaVFX.js`):** Visual-only arena effects decoupled from physics:
+  - Fresnel/distance-reactive hexagonal wall impact shield shader (skips goal openings).
+  - Additive floodlight volumetric light cones anchored to `stadium.floodlightAnchors`.
+  - Golden vertical ball height tether (`ball.y > 3`).
+  - Expanding team-colored goal shockwave ring (`goal(end)`).
+  - Uses `cornerRadius ?? floorCurveRadius ?? 12` fallback and deduplicated geometry/material disposal.
+- **Post-Processing Upgrade (`src/engine/PostProcessing.js`):** Switched to `pmndrs/postprocessing` (`EffectComposer`, `RenderPass`, `EffectPass`, `SMAAEffect`, `BloomEffect` with `mipmapBlur: true` / `luminanceThreshold: 1.0`, `ToneMappingEffect` `ACES_FILMIC`, `VignetteEffect`, and radial `ChromaticAberrationEffect` driven by supersonic speed). Restores `renderer.info.autoReset = true` on `dispose()` and uses `NoToneMapping` while composer is active (`ACESFilmicToneMapping` on `Low` preset).
+- **Grass Depression Shader (`src/scene/GrassField.js`):** Extended existing wind-sway vertex shader (`grass-wind-push-v2`) with `uPush[3]` + `setPushers(points)` so grass bends beneath the ball and both cars.
+- **Impact Hit-Stop (`src/core/GameLoop.js`, `src/core/Game.js`):** Added `hitStop(seconds)` (`0.04 s` pause on dodge/high-strength ball strikes while rendering continues; cleared on `resetTiming()`).
+- **Atmosphere & Trail Polish (`src/engine/SceneManager.js`, `src/effects/RibbonTrail.js`, `src/core/Game.js`):** Switched fog to `THREE.FogExp2(sceneConfig.fog.color, 0.0022)`, boosted ribbon trail emissive multiplier (`uColor * 2.4`) for HDR bloom, added 4-color goal confetti bursts, wall-scrape sparks, drift turf chunks, supersonic trail color shift (`#4eb2ff` → `#c86bff`), and damped supersonic chromatic aberration.
+
+## Verification Results (`turboball-vfx` Integration)
+
+- **`npm run build`:** Passed cleanly in `554 ms` (`57` modules, zero errors/warnings; `dist/assets/index-CP4n78sD.js` `5,345.72 kB` / `1,965.92 kB` gzipped).
+- **Headless audit (Node ESM):** `threeRevision: "187"`, `toneMappingMode: 6`, `heightLineVisible: true`, `heightLineScaleY: 4`, `shockVisible: true`, `shockScale: 4.4`, `grassDisposeOk: true`, `isFogExp2: true`, `fogDensity: 0.0022`, `hitStop: { stepsDuringHold: 0, stepsAfterHoldEnd: 0, stepsResumed: 1, updates: 3 }`, `hasHdrTrail: true`, `VFX_AUDIT_OK`.
+
+---
 
 ## Additions in `v0.8.0` (Photoreal IBL, Volumetric Atmosphere, Wind Grass & Mouse-Look Camera)
 

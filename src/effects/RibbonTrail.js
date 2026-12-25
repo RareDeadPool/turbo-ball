@@ -60,7 +60,7 @@ export class RibbonTrail {
         void main() {
           float a = vAlpha * uOpacity;
           if (a <= 0.005) discard;
-          gl_FragColor = vec4(uColor, a);
+          gl_FragColor = vec4(uColor * 2.4, a);
         }
       `,
     });

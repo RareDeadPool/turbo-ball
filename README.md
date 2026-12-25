@@ -1,6 +1,6 @@
 # TurboBall — Metro Dome (`v0.8.0`)
 
-Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.188.0`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
+Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.187.0`), `postprocessing` (`6.39.6`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
 
 ## Quick Start
 
