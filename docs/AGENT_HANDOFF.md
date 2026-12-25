@@ -1,6 +1,21 @@
-# Agent Handoff — TurboBall (`v0.6.0`)
+# Agent Handoff — TurboBall (`v0.7.0`)
 
-Rollback checkpoints: `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Additions in `v0.7.0` (3D Detail & Visual Realism Pass)
+
+- **Car Livery, Engine Bay & Boost Light (`src/vehicles/CarModel.js`, `src/scene/PBRTextures.js`, `src/vehicles/Car.js`):** `11,836` tris — dynamic racing shard livery `CanvasTexture` with box UVs, twin carbon racing stripes, exposed rear engine bay (twin red valve covers, braided chrome intake runners, machined cap), perforated hexagonal cooling grilles, central glowing rocket thruster bell + twin upper exhaust pipes, **additive plasma boost plume + real-time rear `PointLight`** illuminating 3D grass behind the car, and deep concave 10-spoke machined alloy rims.
+- **Armored 3D Tech-Ball (`src/gameplay/BallModel.js`, `src/scene/PBRTextures.js`):** `5,604` tris, `45` sub-meshes — brushed weathered ivory-silver hexagon armor plates + dark olive-gunmetal pentagon plates with paired scratch/rivet PBR maps, plus **12 machined bezel rings & alternating amber/cyan glowing power-node lenses**.
+- **3D Instanced Grass Field (`src/scene/GrassField.js`):** `6,400` protruding curved grass blade tufts in **1 draw call**, colored to match pitch mowing stripes & team zones while keeping kickoff markings crisp.
+- **Goal Buttresses & Wall Chevrons (`src/scene/ArenaShell.js`, `src/scene/ArenaStructures.js`):** Shared beveled `ExtrudeGeometry` hex-clad armor wing buttresses flanking both goals, sloped LED shoulder bars, overhead header light bars, and glowing directional chevron wall arrows (`>>>`).
+- **Broadcast HUD (`src/ui/HUD.js`, `styles/main.css`):** Circular SVG radial Boost Dial bottom-right, `BALL CAM` / `CAR CAM` bottom-left pill (`PRESS V TO TOGGLE`), deeper sky zenith contrast (`#2c4c72`).
+
+## Verification Results (`v0.7.0`)
+
+- **`npm run build`:** Passed cleanly in `464 ms` (`66` modules, zero errors/warnings; `dist/assets/index-DgOLBajG.js` `5,262.66 kB` / `1,935.21 kB` gzipped).
+- **Scene-graph & asset audit (Node ESM):** `grassCount: 6400`, `instanced: 13` (`12,201` total instances), `stadiumMeshes: 728`, `carTris: 11,836`, `hasBoostLight: true`, `ballSubMeshes: 45`, `ballTris: 5,604`, `V7_DISPOSE_OK`.
+
+---
 
 ## Additions in `v0.6.0` (Rocket League Realism Pass)
 

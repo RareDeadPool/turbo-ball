@@ -17,6 +17,7 @@ import { buildArenaShell } from './ArenaShell.js';
 import { buildArenaStructures } from './ArenaStructures.js';
 import { CitySkyline } from './CitySkyline.js';
 import { BoostPads } from './BoostPads.js';
+import { GrassField } from './GrassField.js';
 
 /**
  * Metro Dome stadium orchestrator with full paired PBR material maps
@@ -81,6 +82,9 @@ export class Stadium {
     this.boostPads = new BoostPads(boostPadSpecs, this.materials);
     this.group.add(this.boostPads.group);
 
+    this.grass = new GrassField(config.arena, config.colors, 6400);
+    this.group.add(this.grass.group);
+
     this._ledScrollElapsed = 0;
   }
 
@@ -108,6 +112,7 @@ export class Stadium {
   }
 
   dispose() {
+    this.grass?.dispose();
     this.boostPads.dispose();
     this.skyline.dispose();
     disposeTree(this.group, Object.values(this.materials));

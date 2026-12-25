@@ -1,9 +1,9 @@
 import { PHYSICS_CONFIG } from '../physics/PhysicsConfig.js';
 
 const ARENA_COLORS = Object.freeze({
-  skyZenith: '#456482',
-  skyHorizon: '#d8b484',
-  fog: '#c9a97e',
+  skyZenith: '#2c4c72',
+  skyHorizon: '#d9b07e',
+  fog: '#c49f74',
   turfA: '#235a34',
   turfB: '#2b6a3e',
   line: '#eef2ea',
@@ -32,7 +32,7 @@ export const CONFIG = Object.freeze({
   app: Object.freeze({
     title: 'TurboBall — Metro Dome',
     containerId: 'app',
-    version: '0.5.0',
+    version: '0.7.0',
   }),
 
   vehicleAssets: Object.freeze({

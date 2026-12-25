@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildHexEnclosureSegments } from '../physics/ArenaGeometry.js';
+import { createPerfMeshTexture } from './PBRTextures.js';
 
 function toBufferGeometry(part) {
   const geo = new THREE.BufferGeometry();
@@ -113,6 +114,31 @@ export function buildArenaShell(arenaData, materials, box) {
     strip.rotation.y = angle;
   }
 
+  // Shared sloped hex-clad armor buttress geometry & material for both goals
+  const buttressTex = createPerfMeshTexture(8);
+  const buttressMat = new THREE.MeshStandardMaterial({
+    color: '#46505c',
+    roughness: 0.4,
+    metalness: 0.72,
+    map: buttressTex.map,
+    normalMap: buttressTex.normalMap,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+  });
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0);
+  wingShape.lineTo(5.8, 0);
+  wingShape.lineTo(3.4, goalH + 0.6);
+  wingShape.lineTo(0, goalH + 0.6);
+  wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+    depth: 0.85,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.12,
+    bevelSegments: 3,
+  });
+  wingGeo.translate(0, 0, -0.425);
+
   // 7. Architectural recessed tunnel goals
   const goalLights = [];
   for (const end of [-1, 1]) {
@@ -179,9 +205,26 @@ export function buildArenaShell(arenaData, materials, box) {
     );
     goalGroup.add(ledPortal);
 
-    // Base anchor gusset plinths where goal portal bolts to the floor
+    // Base anchor gusset plinths & sloped hex-clad armor buttresses flanking each goal
     for (const sx of [-1, 1]) {
-      box(goalGroup, [1.25, 0.9, 1.35], [sx * (halfGW + 0.65), 0.45, frontZ + end * 0.45], materials.steel, true, true);
+      const buttress = new THREE.Mesh(wingGeo, buttressMat);
+      buttress.position.set(sx * (halfGW + 0.55), 0, frontZ + end * 0.45);
+      if (sx < 0) buttress.scale.x = -1;
+      buttress.castShadow = true;
+      buttress.receiveShadow = true;
+      goalGroup.add(buttress);
+
+      // Glowing segmented shoulder LED bar running along sloped buttress edge
+      const shoulderBar = box(
+        goalGroup,
+        [0.24, goalH + 1.0, 0.24],
+        [sx * (halfGW + 4.9), (goalH + 0.5) * 0.5, frontZ + end * 0.02],
+        teamMat,
+        false,
+        false,
+      );
+      shoulderBar.rotation.z = sx * 0.26;
+
       box(goalGroup, [1.35, 0.22, 1.45], [sx * (halfGW + 0.65), 0.11, frontZ + end * 0.45], materials.board, false, true);
 
       // Top corner goal beacon pods
@@ -193,6 +236,10 @@ export function buildArenaShell(arenaData, materials, box) {
       lamp.position.set(sx * (halfGW - 1.2), goalH + 1.56, frontZ + end * 0.28);
       goalGroup.add(lamp);
     }
+
+    // Glowing overhead header LED chevron bar spanning above the goal frame
+    box(goalGroup, [arena.goalWidth + 5.2, 0.32, 0.28], [0, goalH + 1.75, frontZ + end * 0.2], teamMat, false, false);
+    box(goalGroup, [arena.goalWidth + 7.2, 0.62, 0.52], [0, goalH + 1.95, frontZ + end * 0.45], materials.steel, true, false);
 
     // Internal tunnel structural ribs & ceiling light strip housings
     for (let k = 1; k <= 4; k++) {

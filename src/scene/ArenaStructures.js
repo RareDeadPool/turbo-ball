@@ -153,6 +153,14 @@ export function buildArenaStructures(arenaData, materials, box) {
       flag.rotation.y = Math.PI * 0.5;
       group.add(flag);
       animatedFlags.push({ mesh: flag, phase: z * 0.3 + sx });
+
+      // Glowing directional chevron indicator panels behind glass wall (pointing toward nearest goal!)
+      const chevMat = isBlue ? materials.teamBlue : materials.teamOrange;
+      const chevSign = isBlue ? 1 : -1;
+      for (const cy of [-0.45, 0.45]) {
+        const bar = box(group, [0.16, 1.05, 0.22], [sx * (halfW + 0.55), ribbonY + 2.8 + cy, z + chevSign * 0.2], chevMat, false, false);
+        bar.rotation.x = cy > 0 ? chevSign * -0.65 : chevSign * 0.65;
+      }
     }
   }
 

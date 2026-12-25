@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { createBrushedMetalPBR } from '../scene/PBRTextures.js';
+import { createBallPanelPBR } from '../scene/PBRTextures.js';
 
 /**
- * Builds a manufactured 3D geodesic sports ball shell (truncated icosahedron:
- * 12 recessed-beveled dark carbon pentagon plates + 20 brushed titanium hexagon plates
- * mounted over an inner dark titanium core sphere with glowing energy seam rings).
- *
- * The physics collider stays a perfect Rapier sphere(radius = 2.0m) independent of this mesh.
+ * High-detail armored Rocket League-inspired 3D sports ball (truncated icosahedron):
+ * - Dark gunmetal recessed inner seam core
+ * - 20 weathered brushed ivory/silver beveled hexagonal armor plates (paired PBR maps)
+ * - 12 dark olive-gunmetal armored pentagon plates with raised rivet rings & glowing energy power nodes
+ * - Perfectly decoupled from the spherical CCD Rapier collider (radius = 2.0m)
  */
 function buildTruncatedIcosahedronPanels(radius) {
   const phi = (1 + Math.sqrt(5)) / 2;
@@ -16,7 +16,6 @@ function buildTruncatedIcosahedronPanels(radius) {
     [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
   ].map((v) => new THREE.Vector3(v[0], v[1], v[2]).normalize());
 
-  // 20 icosahedron triangular faces (indices into rawVerts)
   const triFaces = [
     [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
     [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
@@ -29,7 +28,6 @@ function buildTruncatedIcosahedronPanels(radius) {
     const uvs = [];
     const idx = [];
     const n = cornerDirs.length;
-
     const pushV = (v, u, vv) => {
       const id = pos.length / 3;
       pos.push(v.x, v.y, v.z);
@@ -37,35 +35,24 @@ function buildTruncatedIcosahedronPanels(radius) {
       return id;
     };
 
-    // Orient corner ring CCW around centerDir
     const refA = cornerDirs[0].clone().sub(centerDir);
     const refB = cornerDirs[1].clone().sub(centerDir);
-    const cross = refA.clone().cross(refB);
-    const ordered = cross.dot(centerDir) >= 0 ? cornerDirs : [...cornerDirs].reverse();
+    const ordered = refA.cross(refB).dot(centerDir) >= 0 ? cornerDirs : [...cornerDirs].reverse();
 
     const baseRing = [];
     const capRing = [];
-
     for (let i = 0; i < n; i++) {
       const c = ordered[i];
-      const angle = (i / n) * Math.PI * 2;
-      const basePt = c.clone().lerp(centerDir, inset).normalize().multiplyScalar(bevelR);
-      const capPt = c.clone().lerp(centerDir, inset * 1.9).normalize().multiplyScalar(outerR);
-      baseRing.push(pushV(basePt, 0.5 + Math.cos(angle) * 0.48, 0.5 + Math.sin(angle) * 0.48));
-      capRing.push(pushV(capPt, 0.5 + Math.cos(angle) * 0.36, 0.5 + Math.sin(angle) * 0.36));
+      const a = (i / n) * Math.PI * 2;
+      baseRing.push(pushV(c.clone().lerp(centerDir, inset).normalize().multiplyScalar(bevelR), 0.5 + Math.cos(a) * 0.48, 0.5 + Math.sin(a) * 0.48));
+      capRing.push(pushV(c.clone().lerp(centerDir, inset * 1.9).normalize().multiplyScalar(outerR), 0.5 + Math.cos(a) * 0.36, 0.5 + Math.sin(a) * 0.36));
     }
-
-    // Center raised apex on exact outer sphere radius
-    const centerIdx = pushV(centerDir.clone().multiplyScalar(outerR * 1.006), 0.5, 0.5);
-
-    // Beveled side skirts + outer curved cap fan
+    const centerIdx = pushV(centerDir.clone().multiplyScalar(outerR * 1.012), 0.5, 0.5);
     for (let i = 0; i < n; i++) {
       const ni = (i + 1) % n;
-      idx.push(baseRing[i], baseRing[ni], capRing[ni]);
-      idx.push(baseRing[i], capRing[ni], capRing[i]);
+      idx.push(baseRing[i], baseRing[ni], capRing[ni], baseRing[i], capRing[ni], capRing[i]);
       idx.push(centerIdx, capRing[i], capRing[ni]);
     }
-
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -74,41 +61,34 @@ function buildTruncatedIcosahedronPanels(radius) {
     return geo;
   };
 
-  // Edge split point cache (each icosahedron edge split at 1/3 and 2/3 gives exact Goldberg vertices!)
-  const splitPoint = (a, b, t) =>
-    rawVerts[a].clone().lerp(rawVerts[b], t).normalize();
-
+  const splitPoint = (a, b, t) => rawVerts[a].clone().lerp(rawVerts[b], t).normalize();
   const hexGeometries = [];
   const pentGeometries = [];
+  const pentCenters = [];
 
-  // 20 hexagons (one per icosahedron triangular face)
   for (const [a, b, c] of triFaces) {
     const center = rawVerts[a].clone().add(rawVerts[b]).add(rawVerts[c]).normalize();
-    const corners = [
-      splitPoint(a, b, 1 / 3),
-      splitPoint(a, b, 2 / 3),
-      splitPoint(b, c, 1 / 3),
-      splitPoint(b, c, 2 / 3),
-      splitPoint(c, a, 1 / 3),
-      splitPoint(c, a, 2 / 3),
-    ];
-    hexGeometries.push(makePanelGeometry(center, corners, radius, radius * 0.968, 0.08));
+    hexGeometries.push(
+      makePanelGeometry(
+        center,
+        [splitPoint(a, b, 1 / 3), splitPoint(a, b, 2 / 3), splitPoint(b, c, 1 / 3), splitPoint(b, c, 2 / 3), splitPoint(c, a, 1 / 3), splitPoint(c, a, 2 / 3)],
+        radius,
+        radius * 0.96,
+        0.09,
+      ),
+    );
   }
 
-  // 12 pentagons (one per icosahedron vertex)
   for (let vIdx = 0; vIdx < rawVerts.length; vIdx++) {
     const center = rawVerts[vIdx].clone();
+    pentCenters.push(center);
     const neighbors = new Set();
     for (const f of triFaces) {
-      if (f.includes(vIdx)) {
-        for (const n of f) if (n !== vIdx) neighbors.add(n);
-      }
+      if (f.includes(vIdx)) for (const n of f) if (n !== vIdx) neighbors.add(n);
     }
-    // Sort neighbor ring around center normal
     const ref = new THREE.Vector3(Math.abs(center.x) < 0.8 ? 1 : 0, Math.abs(center.x) < 0.8 ? 0 : 1, 0);
     const tangent = ref.cross(center).normalize();
     const bitangent = center.clone().cross(tangent).normalize();
-
     const orderedPts = [...neighbors]
       .map((nb) => {
         const p = splitPoint(vIdx, nb, 1 / 3);
@@ -118,71 +98,72 @@ function buildTruncatedIcosahedronPanels(radius) {
       .sort((a, b) => a.angle - b.angle)
       .map((item) => item.p);
 
-    pentGeometries.push(makePanelGeometry(center, orderedPts, radius * 1.003, radius * 0.968, 0.095));
+    pentGeometries.push(makePanelGeometry(center, orderedPts, radius * 1.008, radius * 0.958, 0.1));
   }
 
-  return { hexGeometries, pentGeometries };
+  return { hexGeometries, pentGeometries, pentCenters };
 }
 
 export function buildBallModel(radius = 2.0, anisotropy = 8) {
-  const metalPBR = createBrushedMetalPBR(anisotropy);
+  const panelPBR = createBallPanelPBR(anisotropy);
   const group = new THREE.Group();
   group.name = 'turboball-manufactured-ball';
 
-  // Inner dark carbon recessed seam core
-  const coreGeo = new THREE.SphereGeometry(radius * 0.968, 36, 26);
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: '#1b212a',
-    roughness: 0.48,
-    metalness: 0.55,
-  });
-  const core = new THREE.Mesh(coreGeo, coreMat);
+  // Deep recessed mechanical dark steel inner core sphere
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.958, 36, 26),
+    new THREE.MeshStandardMaterial({ color: '#1b2226', roughness: 0.45, metalness: 0.72 }),
+  );
   core.castShadow = true;
   core.receiveShadow = true;
   group.add(core);
 
-  // Subtle amber glowing equator energy ring seated inside the recessed channel
+  // Subtle glowing amber & cyan energy seam rings recessed inside the ball grooves
   const seamGlowMat = new THREE.MeshStandardMaterial({
     color: '#ffb238',
     emissive: '#ff9d1c',
-    emissiveIntensity: 1.5,
+    emissiveIntensity: 1.65,
     roughness: 0.25,
   });
-  const equatorRing = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.974, 0.048, 10, 48), seamGlowMat);
-  group.add(equatorRing);
+  const cyanNodeMat = new THREE.MeshStandardMaterial({
+    color: '#5cc8ff',
+    emissive: '#1b9aff',
+    emissiveIntensity: 1.85,
+    roughness: 0.2,
+  });
+  const nodeRingMat = new THREE.MeshStandardMaterial({
+    color: '#6b7580',
+    roughness: 0.3,
+    metalness: 0.9,
+  });
 
-  const crossRing = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.972, 0.032, 8, 48), new THREE.MeshStandardMaterial({
-    color: '#4eb2ff',
-    emissive: '#1b8cff',
-    emissiveIntensity: 1.15,
-    roughness: 0.25,
-  }));
-  crossRing.rotation.y = Math.PI * 0.5;
-  group.add(crossRing);
-
-  // 20 brushed satin titanium hexagon plates + 12 dark anodized pentagon plates
+  // 20 weathered brushed ivory/titanium hexagon armor plates
   const hexMat = new THREE.MeshPhysicalMaterial({
-    color: '#dce2e8',
-    roughness: 0.28,
-    metalness: 0.78,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.22,
-    normalMap: metalPBR.normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    roughnessMap: metalPBR.roughnessMap,
-  });
-  const pentMat = new THREE.MeshPhysicalMaterial({
-    color: '#2c3644',
-    roughness: 0.36,
-    metalness: 0.68,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.16,
-    normalMap: metalPBR.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughnessMap: metalPBR.roughnessMap,
+    color: '#e2e6de',
+    map: panelPBR.map,
+    normalMap: panelPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: panelPBR.roughnessMap,
+    roughness: 0.34,
+    metalness: 0.62,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
   });
 
-  const { hexGeometries, pentGeometries } = buildTruncatedIcosahedronPanels(radius);
+  // 12 dark olive-gunmetal armored pentagon plates (matching Images 1 & 3!)
+  const pentMat = new THREE.MeshPhysicalMaterial({
+    color: '#3f4940',
+    map: panelPBR.map,
+    normalMap: panelPBR.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: panelPBR.roughnessMap,
+    roughness: 0.38,
+    metalness: 0.72,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.18,
+  });
+
+  const { hexGeometries, pentGeometries, pentCenters } = buildTruncatedIcosahedronPanels(radius);
   for (const hGeo of hexGeometries) {
     const mesh = new THREE.Mesh(hGeo, hexMat);
     mesh.castShadow = true;
@@ -195,6 +176,22 @@ export function buildBallModel(radius = 2.0, anisotropy = 8) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+
+  // 12 machined bezel rings & glowing power-node lenses seated on each pentagon armor plate!
+  const bezelGeo = new THREE.TorusGeometry(radius * 0.105, radius * 0.022, 8, 16);
+  const lensGeo = new THREE.CircleGeometry(radius * 0.09, 16);
+  const upZ = new THREE.Vector3(0, 0, 1);
+
+  pentCenters.forEach((dir, idx) => {
+    const node = new THREE.Group();
+    node.position.copy(dir).multiplyScalar(radius * 1.008);
+    node.quaternion.setFromUnitVectors(upZ, dir);
+    node.add(new THREE.Mesh(bezelGeo, nodeRingMat));
+    const lens = new THREE.Mesh(lensGeo, idx % 2 === 0 ? seamGlowMat : cyanNodeMat);
+    lens.position.z = 0.012;
+    node.add(lens);
+    group.add(node);
+  });
 
   return { group, seamGlowMat };
 }

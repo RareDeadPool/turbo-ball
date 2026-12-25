@@ -366,3 +366,185 @@ export function createBrushedMetalPBR(anisotropy = 8) {
     roughnessMap: finalizeMap(rough, { isColor: false, anisotropy }),
   };
 }
+
+/**
+ * Dynamic automotive racing livery wrap (metallic base + sharp diagonal decal shards +
+ * carbon seam lines + twin center racing stripes) for rich 3D visual break-up.
+ */
+export function createCarLiveryTexture(primaryHex, accentHex = '#f4f7fb', anisotropy = 8) {
+  const W = 1024;
+  const H = 512;
+  const { canvas: albedo, ctx } = makeCanvas(W, H);
+
+  ctx.fillStyle = primaryHex;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle metallic flake gradient across body length
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, 'rgba(255,255,255,0.12)');
+  grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Aggressive angled arcade racing decal shards (inspired by RL dynamic decals, 100% original)
+  ctx.fillStyle = accentHex;
+  ctx.globalAlpha = 0.92;
+  const shards = [
+    [[0.08, 0.72], [0.36, 0.56], [0.52, 0.34], [0.28, 0.68]],
+    [[0.22, 0.84], [0.64, 0.42], [0.74, 0.28], [0.42, 0.76]],
+    [[0.38, 0.9], [0.76, 0.54], [0.84, 0.42], [0.56, 0.84]],
+    [[0.04, 0.26], [0.44, 0.14], [0.56, 0.24], [0.16, 0.36]],
+    [[0.18, 0.1], [0.62, 0.04], [0.72, 0.14], [0.32, 0.2]],
+  ];
+  for (const pts of shards) {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(px * W, py * H);
+      else ctx.lineTo(px * W, py * H);
+    });
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Twin longitudinal dark carbon stripes + bright accent pinstripes
+  ctx.globalAlpha = 0.88;
+  ctx.fillStyle = '#181e26';
+  ctx.fillRect(0, H * 0.44, W, H * 0.12);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, H * 0.425, W, H * 0.014);
+  ctx.fillRect(0, H * 0.562, W, H * 0.014);
+
+  // Subtle recessed door/panel seam lines & aero vents
+  ctx.globalAlpha = 0.38;
+  ctx.strokeStyle = '#0a0e14';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.34, 0); ctx.lineTo(W * 0.34, H);
+  ctx.moveTo(W * 0.68, 0); ctx.lineTo(W * 0.68, H);
+  ctx.stroke();
+
+  ctx.globalAlpha = 1;
+  return finalizeMap(albedo, { isColor: true, anisotropy });
+}
+
+/**
+ * Weathered brushed armor plate PBR set for the manufactured 3D sports ball.
+ */
+export function createBallPanelPBR(anisotropy = 8) {
+  const S = 256;
+  const { canvas: albedo, ctx: aCtx } = makeCanvas(S, S);
+  const { canvas: height, ctx: hCtx } = makeCanvas(S, S);
+  const { canvas: rough, ctx: rCtx } = makeCanvas(S, S);
+
+  aCtx.fillStyle = '#d4d8d2';
+  aCtx.fillRect(0, 0, S, S);
+  hCtx.fillStyle = '#b8b8b8';
+  hCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = '#787878';
+  rCtx.fillRect(0, 0, S, S);
+
+  // Subtle concentric machined panel rings & scratches
+  for (let i = 0; i < 420; i++) {
+    const s = Math.sin(i * 31.7) * 43758.54;
+    const f = s - Math.floor(s);
+    const s2 = Math.sin(i * 19.3 + 2.1) * 19234.1;
+    const f2 = s2 - Math.floor(s2);
+    const x = f * S;
+    const y = f2 * S;
+    const len = 14 + f * 32;
+    aCtx.strokeStyle = i % 3 === 0 ? 'rgba(40,48,44,0.16)' : 'rgba(255,255,255,0.22)';
+    aCtx.lineWidth = 1.2;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    aCtx.lineTo(x + len * (f2 - 0.5), y + len * 0.6);
+    aCtx.stroke();
+
+    hCtx.strokeStyle = i % 2 === 0 ? 'rgba(65,65,65,0.25)' : 'rgba(220,220,220,0.2)';
+    hCtx.beginPath();
+    hCtx.moveTo(x, y);
+    hCtx.lineTo(x + len * (f2 - 0.5), y + len * 0.6);
+    hCtx.stroke();
+  }
+
+  // Subtle recessed inner armor border ring
+  aCtx.strokeStyle = 'rgba(36,42,40,0.42)';
+  aCtx.lineWidth = 6;
+  aCtx.beginPath();
+  aCtx.arc(S * 0.5, S * 0.5, S * 0.34, 0, Math.PI * 2);
+  aCtx.stroke();
+
+  hCtx.strokeStyle = '#383838';
+  hCtx.lineWidth = 7;
+  hCtx.beginPath();
+  hCtx.arc(S * 0.5, S * 0.5, S * 0.34, 0, Math.PI * 2);
+  hCtx.stroke();
+
+  // Machined corner rivet dots
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const rx = S * 0.5 + Math.cos(a) * S * 0.27;
+    const ry = S * 0.5 + Math.sin(a) * S * 0.27;
+    aCtx.fillStyle = '#3d454a';
+    aCtx.beginPath();
+    aCtx.arc(rx, ry, 5, 0, Math.PI * 2);
+    aCtx.fill();
+    hCtx.fillStyle = '#f0f0f0';
+    hCtx.beginPath();
+    hCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+    hCtx.fill();
+  }
+
+  const normalCanvas = heightToNormalCanvas(height, 2.8);
+  return {
+    map: finalizeMap(albedo, { isColor: true, anisotropy }),
+    normalMap: finalizeMap(normalCanvas, { isColor: false, anisotropy }),
+    roughnessMap: finalizeMap(rough, { isColor: false, anisotropy }),
+  };
+}
+
+/**
+ * Perforated dark hexagonal metallic grille/vent texture for side vents & goal armor cheeks.
+ */
+export function createPerfMeshTexture(anisotropy = 8) {
+  const S = 256;
+  const { canvas: albedo, ctx: aCtx } = makeCanvas(S, S);
+  const { canvas: height, ctx: hCtx } = makeCanvas(S, S);
+
+  aCtx.fillStyle = '#3c4550';
+  aCtx.fillRect(0, 0, S, S);
+  hCtx.fillStyle = '#dcdcdc';
+  hCtx.fillRect(0, 0, S, S);
+
+  const r = 18;
+  const dx = r * 1.5;
+  const dy = r * Math.sqrt(3);
+  for (let col = -1; col <= Math.ceil(S / dx) + 1; col++) {
+    for (let row = -1; row <= Math.ceil(S / dy) + 1; row++) {
+      const cx = col * dx;
+      const cy = row * dy + (col % 2 === 0 ? 0 : dy * 0.5);
+      const trace = (ctx, rad) => {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const x = cx + Math.cos(a) * rad;
+          const y = cy + Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      };
+      trace(aCtx, r - 4);
+      aCtx.fillStyle = '#11151b';
+      aCtx.fill();
+      trace(hCtx, r - 4);
+      hCtx.fillStyle = '#1c1c1c';
+      hCtx.fill();
+    }
+  }
+
+  return {
+    map: finalizeMap(albedo, { isColor: true, anisotropy, repeatX: 3, repeatY: 2 }),
+    normalMap: finalizeMap(heightToNormalCanvas(height, 3.0), { isColor: false, anisotropy, repeatX: 3, repeatY: 2 }),
+  };
+}

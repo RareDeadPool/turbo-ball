@@ -71,6 +71,7 @@ export class Car {
     this._bodyGroup = built.bodyGroup;
     this._wheelAssemblies = built.wheelAssemblies;
     this._flames = built.flames;
+    this._boostLight = built.boostLight ?? null;
     this._brakeLightMat = built.brakeLightMat;
     this._reverseLightMat = built.reverseLightMat;
     this._ownedMaterials = built.ownedMaterials ?? [];
@@ -210,13 +211,16 @@ export class Car {
     this._brakeLightMat.emissiveIntensity = braking ? 2.8 : 0.95;
     this._reverseLightMat.emissiveIntensity = reversing ? 1.9 : 0.0;
 
-    // Boost exhaust flames intensity/scale responsive to speed.
+    // Boost exhaust flames & real-time PointLight lighting up grass/walls behind the thruster!
     for (const flame of this._flames) {
       flame.visible = this.isBoosting;
       if (this.isBoosting) {
-        const speedScale = 0.8 + Math.min(0.6, this.currState.speed / 55);
+        const speedScale = 0.85 + Math.min(0.65, this.currState.speed / 50);
         flame.scale.set(1, 1, speedScale * (0.9 + Math.random() * 0.25));
       }
+    }
+    if (this._boostLight) {
+      this._boostLight.intensity = this.isBoosting ? 7.5 + Math.random() * 1.5 : 0;
     }
   }
 
