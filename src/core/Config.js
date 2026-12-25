@@ -134,6 +134,9 @@ export const CONFIG = Object.freeze({
       kickBallTest: Object.freeze(['KeyB']),
       cycleQuality: Object.freeze(['KeyP']),
       toggleMute: Object.freeze(['KeyM']),
+      pause: Object.freeze(['Escape']),
+      toggleDiag: Object.freeze(['F3']),
+      quickPlay: Object.freeze(['Enter']),
     }),
   }),
 

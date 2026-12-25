@@ -1,6 +1,30 @@
-# Agent Handoff — TurboBall (`v0.8.0` + Cracked Glacial Ice Stadium)
+# Agent Handoff — TurboBall (`v0.9.0` — Full 1v1 Game & Smart BotAI)
 
-Rollback checkpoints: `checkpoint/pre-v12-glacial-ice` (`b825f67`), `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v13-full-game` (`6048faf`), `checkpoint/pre-v12-glacial-ice` (`b825f67`), `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Full 1v1 Game Flow & Smart BotAI (`v0.9.0`)
+
+- **Color-Coded Teams (`src/core/Config.js`, `src/graphics/TextureFactory.js`, `src/graphics/IceChargerModel.js`):** Battle-worn metallic Blue (`#146ee0` / `#4ec0ff`) vs. Orange (`#e85d14` / `#ffa247`) armored Ice Chargers with bare-steel edge wear, panel seams, oil blotches, and grime.
+- **Upgraded Human-Like BotAI (`src/vehicles/BotAI.js`):**
+  - Fixed inverted XZ steering sign (`crossY < 0` → `steerLeft`, `crossY > 0` → `steerRight`, verified against `CarController.yawRate`).
+  - Added 3 difficulty tiers: **`Rookie`**, **`Pro`**, **`Legend`**.
+  - Added gravity + floor-bounce + wall-rebound multi-step ball prediction (`predictBall`).
+  - Added fast kickoff rush, backpost defensive rotation, shadow rotation, active large boost-pad routing, powerslide U-turns, anti-stuck reverse recovery, and grounded boost discipline + straight-line midfield flips.
+- **Match Flow, Stats & Slow-Mo (`src/gameplay/Match.js`, `src/core/GameLoop.js`, `src/core/Game.js`):**
+  - Added pre-match live-orbit **Start Lobby** (`PLAY MATCH` / `Enter`), selectable duration (`1:30` / `3:00` / `5:00`), **Pause** (`Esc`), **Rematch**, **Main Menu**, and `GameLoop.setTimeScale()` (**`0.38×` slow-mo** on goal explosions for `1.25 s`).
+  - Added per-team live stats (`goals`, `shots`, `saves`, `boostCollected`), actual goal speed readout (`KM/H`), and physics-driven **Shot On Goal** / **Save!** detection.
+- **Broadcast Menus & HUD (`src/ui/HUD.js`, `styles/main.css`):** Start overlay, Pause overlay, Post-Match Victory/Defeat stats summary table, top-right clickable `SFX ON/OFF` & `PAUSE` buttons + action feed, goal speed sub-banner, and `F3`-collapsible top-left diagnostics pill.
+
+## Verification Results (`v0.9.0`)
+
+- **`npm run build`:** Passed cleanly in `667 ms` (`59` modules, zero errors/warnings).
+- **Real Rapier physics BotAI tests (Node ESM):**
+  - Steering sign fix: `targetLeftGivesSteerLeft: true`, `targetRightGivesSteerRight: true`.
+  - Match flow: `lobbyLocked: true`, `pausedLocked: true`, `formattedStartClock: "1:28"`.
+  - `Legend` kickoff vs empty net: swept 2 boost pads (`boostCollected: 24`), flipped into ball, scored in **`2.42 s`** at **`187 km/h`** (`finalBallZ: 51.11`).
+  - Off-center angled intercept (`ball at (18, 2.2, 6)`): `rookie: 1.53 s`, `pro: 1.60 s`, `legend: 1.50 s` (all cleanly driving forward toward Blue goal).
+
+---
 
 ## Cracked Glacial Ice Stadium Overhaul
 

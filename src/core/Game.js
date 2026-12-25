@@ -120,8 +120,16 @@ export class Game {
 
     try {
       this.input = new InputManager({ bindings: CONFIG.input.bindings });
-      this.hud = new HUD(this.container);
-      this.hud.setStatus('Building Metro Dome...');
+      this.hud = new HUD(this.container, {
+        onPlay: (opts) => this.startMatch(opts),
+        onResume: () => this.setPaused(false),
+        onRestart: () => this.resetMatch(),
+        onMainMenu: () => this.returnToMainMenu(),
+        onTogglePause: () => this.togglePause(),
+        onToggleMute: () => this._toggleMute(),
+        onCycleQuality: () => this.cycleQuality(),
+      });
+      this.hud.setStatus('Building Glacial Dome...');
       this.audio = new AudioManager();
 
       this.renderer = new Renderer(this.container, CONFIG.renderer, this.quality);
@@ -285,14 +293,18 @@ export class Game {
         this.physics,
         PHYSICS_CONFIG.vehicle,
       );
-      this.botAI = new BotAI(this.opponentCar, this.botController, PHYSICS_CONFIG.arena);
+      this.botAI = new BotAI(this.opponentCar, this.botController, PHYSICS_CONFIG.arena, {
+        difficulty: 'pro',
+        boostPadSpecs: this._boostPadSpecs,
+      });
 
       this.match = new Match(
         this.physics,
         this._goalSensorSpecs,
         this._boostPadSpecs,
         {
-          durationSeconds: PHYSICS_CONFIG.match.durationSeconds,
+          durationSeconds: 180,
+          startInLobby: true,
           kickoffCountdownSeconds: PHYSICS_CONFIG.match.kickoffCountdownSeconds,
           goalResetDelay: PHYSICS_CONFIG.match.goalResetDelay,
           onGoalScored: (event) => this._handleGoalScored(event),
@@ -305,7 +317,14 @@ export class Game {
       );
 
       this.setCameraMode(CONFIG.camera.initialMode);
-      this._showCallout('3', 'amber', 0.95);
+      this.hud.setScreen('lobby');
+
+      this._slowMoTimer = 0;
+      this._shotCooldown = 0;
+      this._saveCooldown = 0;
+      this._lastBallTouchTeam = null;
+      this._prevBallVelZ = 0;
+      this._lobbyAngle = 0.65;
 
       this.loop = new GameLoop({
         fixedTimeStep: PHYSICS_CONFIG.fixedTimeStep,
@@ -337,11 +356,66 @@ export class Game {
     this.loop?.stop();
   }
 
+  startMatch({ difficulty = 'pro', durationSeconds = 180 } = {}) {
+    if (!this.match) return;
+    this.audio?.unlock?.();
+    this.botAI?.setDifficulty(difficulty);
+    this.botAI?.reset();
+    this.match.startMatch(durationSeconds);
+    this.stadium?.updateScoreboard(0, 0);
+    this.hud?.setScreen('playing');
+    this.hud?.setStatus(`1v1 vs ${this.botAI?.difficulty.label ?? 'Pro'} Bot`);
+    this.setCameraMode('chase');
+    this._slowMoTimer = 0;
+    this.loop?.setTimeScale(1.0);
+    this._showCallout('3', 'amber', 0.95);
+    this.audio?.playCountdownBeep(false);
+    this._pushHudUpdate();
+  }
+
+  setPaused(paused) {
+    if (!this.match || this.match.inLobby || this.match.matchEnded) return;
+    this.match.setPaused(paused);
+    this.loop?.setTimeScale(paused ? 0 : (this._slowMoTimer > 0 ? 0.38 : 1.0));
+    this.hud?.setScreen(paused ? 'paused' : 'playing');
+    this.chaseCamera?.setMouseLookEnabled(!paused && this._cameraMode === 'chase');
+    this._pushHudUpdate();
+  }
+
+  togglePause() {
+    if (!this.match || this.match.inLobby || this.match.matchEnded) return;
+    this.setPaused(!this.match.paused);
+  }
+
+  returnToMainMenu() {
+    if (!this.match) return;
+    this.match.returnToLobby();
+    this.botAI?.reset();
+    this.stadium?.updateScoreboard(0, 0);
+    this._slowMoTimer = 0;
+    this.loop?.setTimeScale(1.0);
+    this.hud?.setCallout('');
+    this.hud?.setScreen('lobby');
+    this._pushHudUpdate();
+  }
+
+  _toggleMute() {
+    const muted = Boolean(this.audio?.toggleMute());
+    this.hud?.setMuted(muted);
+    this.hud?.setStatus(muted ? 'Audio Muted (M)' : `1v1 vs ${this.botAI?.difficulty.label ?? 'Pro'} Bot`);
+  }
+
   resetMatch() {
     if (!this.match) return;
+    this.audio?.unlock?.();
+    this.botAI?.reset();
     this.match.restartFullMatch();
     this.stadium?.updateScoreboard(0, 0);
+    this._slowMoTimer = 0;
+    this.loop?.setTimeScale(1.0);
+    this.hud?.setScreen('playing');
     this._showCallout('3', 'amber', 0.95);
+    this.audio?.playCountdownBeep(false);
     this._pushHudUpdate();
   }
 
@@ -527,14 +601,14 @@ export class Game {
     this.hud?.dispose(); this.hud = null;
   }
 
-  _showCallout(text, accent = 'amber', duration = 1.1) {
-    this.hud?.setCallout(text, accent);
+  _showCallout(text, accent = 'amber', duration = 1.1, sub = '') {
+    this.hud?.setCallout(text, accent, sub);
     this._calloutTimer = duration;
   }
 
   _handleCountdownTick(val) {
     if (val === -1) {
-      this._showCallout('OVERTIME!', 'amber', 1.6);
+      this._showCallout('OVERTIME!', 'amber', 1.6, 'GOLDEN GOAL');
       this.audio?.playGoalHorn();
     } else if (val > 0) {
       this._showCallout(String(val), 'amber', 0.9);
@@ -545,20 +619,34 @@ export class Game {
     }
   }
 
-  _handleMatchEnd({ winner, scores }) {
-    const label = winner === 'blue' ? `BLUE WINS ${scores.blue}–${scores.orange}!` : `ORANGE WINS ${scores.orange}–${scores.blue}!`;
-    this._showCallout(label, winner, 999);
-    this.hud?.setStatus('Match Over — Press R');
+  _handleMatchEnd({ winner, scores, stats }) {
+    this._slowMoTimer = 0;
+    this.loop?.setTimeScale(1.0);
+    this.hud?.setCallout('');
+    this.hud?.showMatchEnd({
+      winner,
+      scores,
+      stats: stats ?? this.match?.getStatsSnapshot(),
+    });
+    this.hud?.setStatus('Match Over');
     this.audio?.playGoalHorn();
   }
 
   _handleGoalScored(event) {
     this.triggerGoalEffect(event.end);
     this.stadium?.updateScoreboard(event.scores.blue, event.scores.orange);
+    this._slowMoTimer = 1.25;
+    this.loop?.setTimeScale(0.38);
+    const spdLabel = event.speedKmh > 0 ? `${event.speedKmh} KM/H` : '';
     this._showCallout(
       event.scoringTeam === 'blue' ? 'BLUE SCORES!' : 'ORANGE SCORES!',
       event.scoringTeam,
       CONFIG.match.goalResetDelay,
+      spdLabel,
+    );
+    this.hud?.pushFeedEvent(
+      `${event.scoringTeam.toUpperCase()} GOAL! ${spdLabel}`,
+      event.scoringTeam,
     );
     this._pushHudUpdate();
   }
@@ -591,11 +679,40 @@ export class Game {
 
     const carId = entity1.type === 'vehicle' ? entity1.id : entity2.id;
     const isPlayerHit = carId === this.playerCar?.id;
+    const hitTeam = isPlayerHit ? 'blue' : 'orange';
     const ctrl = isPlayerHit ? this.playerController : this.botController;
     const isDodgeHit = Boolean(ctrl?.isDodgeHitActive);
 
+    const ballPos = this.ball?.currState.position;
+    const ballVel = this.ball?.currState.linearVelocity;
     const ballSpeed = this.ball?.currState.speed ?? 0;
     const strength = Math.min(1.0, Math.max(0.25, ballSpeed / 30));
+
+    // Real physics Save & Shot On Goal stat detection
+    if (ballPos && ballVel && !this.match?.goalLocked && !this.match?.inLobby) {
+      const ownGoalZ = hitTeam === 'blue' ? PHYSICS_CONFIG.arena.length * 0.5 : -PHYSICS_CONFIG.arena.length * 0.5;
+      const wasHeadingOwnGoal = hitTeam === 'blue' ? this._prevBallVelZ > 6 : this._prevBallVelZ < -6;
+      const nearOwnGoal = Math.abs(ballPos.z - ownGoalZ) < 22;
+      if (wasHeadingOwnGoal && nearOwnGoal && this._saveCooldown <= 0) {
+        this._saveCooldown = 2.6;
+        this.match.recordSave(hitTeam);
+        this.hud?.pushFeedEvent(`${hitTeam.toUpperCase()}: SAVE! +50`, hitTeam);
+      } else {
+        const enemyGoalDir = hitTeam === 'blue' ? -1 : 1;
+        const speedTowardEnemy = ballVel.z * enemyGoalDir;
+        if (speedTowardEnemy > 13.5 && this._shotCooldown <= 0) {
+          const distZ = Math.abs((enemyGoalDir * PHYSICS_CONFIG.arena.length * 0.5) - ballPos.z);
+          const timeToGoal = distZ / Math.max(1, speedTowardEnemy);
+          const projX = ballPos.x + ballVel.x * timeToGoal;
+          if (Math.abs(projX) < 11.5) {
+            this._shotCooldown = 2.8;
+            this.match.recordShot(hitTeam);
+            this.hud?.pushFeedEvent(`${hitTeam.toUpperCase()}: SHOT ON GOAL`, hitTeam);
+          }
+        }
+      }
+    }
+    this._lastBallTouchTeam = hitTeam;
 
     this.ball?.triggerImpactFlash(isDodgeHit ? 1.45 : strength);
     if (isDodgeHit || strength > 0.75) this.loop?.hitStop(0.04);
@@ -638,22 +755,34 @@ export class Game {
     this.supersonicTrailR?.clear();
     this.skids?.clear();
     this._prevBallSpeed = 0;
+    this._prevBallVelZ = 0;
+    this._lastBallTouchTeam = null;
+    this._slowMoTimer = 0;
+    this.loop?.setTimeScale(1.0);
     this._powerShotActive = false;
     this._wasSupersonic = false;
     this._trailFast = false;
     this._aberration = 0;
     this.carTrail?.setColor('#4eb2ff');
     this.renderer?.postProcessing?.setAberration(0);
+    this.botAI?.reset();
     this.chaseCamera?.reset();
-    this._showCallout('3', 'amber', 0.9);
+    if (!this.match?.inLobby && !this.match?.matchEnded) {
+      this._showCallout('3', 'amber', 0.9);
+    }
   }
 
   _fixedUpdate(fixedDt) {
+    if (this.match.inLobby || this.match.paused) return;
+
     const locked = this.match.isKickoffLocked || this.match.goalLocked;
     const playerControls = locked ? {} : this.input.getSnapshot();
     this._botControls = locked
       ? {}
-      : this.botAI.getControls(fixedDt, this.ball.currState, { kickoffActive: locked });
+      : this.botAI.getControls(fixedDt, this.ball.currState, {
+        kickoffActive: locked,
+        activeBoostPads: this.match.getActiveBoostPadIds(),
+      });
 
     this.ball.capturePrevState();
     this.playerCar.capturePrevState();
@@ -710,27 +839,44 @@ export class Game {
       });
     }
     this._prevBallSpeed = ballSpeed;
+    this._prevBallVelZ = this.ball.currState.linearVelocity.z;
 
-    this.match.processSensorEvents((contact) => this._handlePhysicsContact(contact));
+    this.match.processSensorEvents(
+      (contact) => this._handlePhysicsContact(contact),
+      () => this.ball?.currState.speed ?? 0,
+    );
     this.match.fixedUpdate(fixedDt);
   }
 
   _update(dt) {
     this._elapsed += dt;
+    if (this._shotCooldown > 0) this._shotCooldown = Math.max(0, this._shotCooldown - dt);
+    if (this._saveCooldown > 0) this._saveCooldown = Math.max(0, this._saveCooldown - dt);
 
+    // Smoothly ramp out of slow-motion goal celebration back to real-time 1.0x
+    if (!this.match?.paused && this._slowMoTimer > 0) {
+      this._slowMoTimer -= dt;
+      if (this._slowMoTimer <= 0) {
+        this._slowMoTimer = 0;
+        this.loop?.setTimeScale(1.0);
+      }
+    }
+
+    if (this.input.wasActionJustPressed('quickPlay') && this.match?.inLobby) {
+      this.startMatch(this.hud.selectedSettings);
+    }
+    if (this.input.wasActionJustPressed('pause')) this.togglePause();
+    if (this.input.wasActionJustPressed('toggleDiag')) this.hud?.toggleDiagnostics();
     if (!this.match?.isKickoffLocked && this.input.wasActionJustPressed('jump')) {
       this.playerController?.queueJumpPress();
     }
-    if (this.input.wasActionJustPressed('resetMatch')) this.resetMatch();
+    if (this.input.wasActionJustPressed('resetMatch') && !this.match?.inLobby) this.resetMatch();
     if (this.input.wasActionJustPressed('toggleCamera')) this.cycleCameraMode();
     if (this.input.wasActionJustPressed('toggleBallCam')) this.toggleBallCam();
-    if (this.input.wasActionJustPressed('triggerGoalEffect')) this.triggerGoalEffect();
+    if (this.input.wasActionJustPressed('triggerGoalEffect') && !this.match?.inLobby) this.triggerGoalEffect();
     if (this.input.wasActionJustPressed('cycleQuality')) this.cycleQuality();
-    if (this.input.wasActionJustPressed('toggleMute')) {
-      const muted = this.audio?.toggleMute();
-      this.hud?.setStatus(muted ? 'Audio Muted (M)' : '1v1 vs Bot');
-    }
-    if (this.input.wasActionJustPressed('kickBallTest')) {
+    if (this.input.wasActionJustPressed('toggleMute')) this._toggleMute();
+    if (this.input.wasActionJustPressed('kickBallTest') && !this.match?.inLobby) {
       this.ball?.applyTestKick({ x: 0, y: 7, z: -32 });
       this.audio?.playImpact(0.85);
       this.chaseCamera?.addShake(0.28);
@@ -886,7 +1032,15 @@ export class Game {
     this.smoke.update(dt);
     this.skids.update(dt);
 
-    if (this._cameraMode === 'chase' && this.chaseCamera && car) {
+    if (this.match?.inLobby) {
+      // Smooth cinematic orbiting showcase over the cracked glacial ice arena while in lobby
+      this._lobbyAngle += dt * 0.14;
+      const r = 46;
+      const cam = this.camera.getCamera();
+      cam.position.set(Math.sin(this._lobbyAngle) * r, 15.5 + Math.sin(this._lobbyAngle * 0.7) * 3.5, Math.cos(this._lobbyAngle) * r * 1.18);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(0, 2.2, 0);
+    } else if (this._cameraMode === 'chase' && this.chaseCamera && car) {
       this.chaseCamera.update(
         dt,
         car.mesh.position,

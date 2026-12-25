@@ -31,6 +31,7 @@ export class GameLoop {
     this._fixedStepCount = 0;
     this._elapsedTime = 0;
     this._hold = 0;
+    this._timeScale = 1.0;
 
     this._tick = this._tick.bind(this);
   }
@@ -78,9 +79,15 @@ export class GameLoop {
     this._hold = seconds;
   }
 
+  /** Scales fixed physics stepping speed (e.g. 0.38 for slow-mo goal celebrations). */
+  setTimeScale(scale = 1.0) {
+    this._timeScale = Math.max(0, Math.min(2.0, scale));
+  }
+
   resetTiming() {
     this._accumulator = 0;
     this._hold = 0;
+    this._timeScale = 1.0;
     this._lastTimestamp = performance.now();
   }
 
@@ -105,7 +112,7 @@ export class GameLoop {
     const frameDelta = Math.min(Math.max(rawDelta, 0), this.maxFrameDelta);
     this._elapsedTime += frameDelta;
     if (this._hold > 0) this._hold -= frameDelta;
-    else this._accumulator += frameDelta;
+    else this._accumulator += frameDelta * this._timeScale;
 
     let steps = 0;
     while (this._accumulator >= this.fixedTimeStep && steps < this.maxSubSteps) {

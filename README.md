@@ -1,4 +1,4 @@
-# TurboBall — Metro Dome (`v0.8.0`)
+# TurboBall — Glacial Dome (`v0.9.0`)
 
 Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.187.0`), `postprocessing` (`6.39.6`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
 
@@ -28,7 +28,10 @@ Drop your Dodge Challenger GT `.glb` at `public/assets/models/dodge_challenger_g
 | `M` | Toggle procedural audio mute |
 | `B` | Test-kick ball |
 | `G` | Trigger goal explosion |
-| `R` | Restart full match (`5:00`, `3-2-1-GO!`, golden-goal OT) |
+| `Enter` / Click `PLAY MATCH` | Start 1v1 match (Rookie / Pro / Legend; `1:30` / `3:00` / `5:00`) |
+| `Esc` | Pause / resume match |
+| `F3` | Toggle compact diagnostics panel |
+| `R` | Restart full match (`3-2-1-GO!`, golden-goal OT) |
 
 ## Documentation
 
