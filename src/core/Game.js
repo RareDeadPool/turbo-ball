@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { CONFIG } from './Config.js';
 import { GameLoop } from './GameLoop.js';
 import { Renderer } from '../engine/Renderer.js';
@@ -9,15 +8,26 @@ import { Lighting } from '../scene/Lighting.js';
 import { Camera } from '../scene/Camera.js';
 import { GameCamera } from '../scene/GameCamera.js';
 import { GoalEffects } from '../effects/GoalEffects.js';
-import { PhysicsWorld, eulerToQuaternion } from '../physics/PhysicsWorld.js';
+import {
+  buildArenaGeometry,
+  getGoalSensorSpecs,
+  getBoostPadSpecs,
+} from '../physics/ArenaGeometry.js';
+import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { PHYSICS_CONFIG } from '../physics/PhysicsConfig.js';
+import { Ball } from '../gameplay/Ball.js';
+import { Match } from '../gameplay/Match.js';
+import { Car } from '../vehicles/Car.js';
+import { CarController } from '../vehicles/CarController.js';
 import { InputManager } from '../input/InputManager.js';
 import { HUD } from '../ui/HUD.js';
 
+const CAMERA_MODES = ['chase', 'overview', 'orbit'];
+
 /**
- * Central application orchestrator.
- * Owns subsystem creation, initialization order, the fixed-step physics loop,
- * render synchronization, and clean resource disposal.
+ * Central TurboBall application orchestrator.
+ * Owns subsystem initialization, the single shared Rapier PhysicsWorld,
+ * fixed-timestep vehicle/ball/match updates, camera modes, HUD sync, and resource disposal.
  */
 export class Game {
   constructor(container) {
@@ -36,29 +46,24 @@ export class Game {
     this.camera = null;
     this.chaseCamera = null;
     this.resizeManager = null;
-    this.lighting = null;
     this.stadium = null;
+    this.lighting = null;
     this.goalEffects = null;
     this.physics = null;
+    this.ball = null;
+    this.playerCar = null;
+    this.opponentCar = null;
+    this.playerController = null;
+    this.match = null;
     this.loop = null;
 
     this._unsubscribers = [];
-    this._testBody = null;
-    this._testMesh = null;
-    this._prevTestState = null;
-    this._currTestState = null;
-    this._arenaColliderCount = 0;
-
-    this._chaseEnabled = false;
+    this._arenaData = null;
+    this._arenaTriangleCount = 0;
+    this._goalSensorSpecs = [];
+    this._boostPadSpecs = [];
+    this._cameraMode = CONFIG.camera.initialMode;
     this._lastGoalEnd = -1;
-    // Reference stand-in point until vehicles are implemented.
-    this._chaseStandInPos = new THREE.Vector3(0, 0.6, -18);
-
-    // Reusable Three.js scratch math objects to avoid per-frame allocations.
-    this._prevPosVec = new THREE.Vector3();
-    this._currPosVec = new THREE.Vector3();
-    this._prevQuat = new THREE.Quaternion();
-    this._currQuat = new THREE.Quaternion();
 
     this._fpsFrameAccumulator = 0;
     this._fpsTimeAccumulator = 0;
@@ -79,13 +84,17 @@ export class Game {
     try {
       this.input = new InputManager({ bindings: CONFIG.input.bindings });
       this.hud = new HUD(this.container);
-      this.hud.setStatus('Initializing renderer...');
+      this.hud.setStatus('Building Metro Dome...');
 
       this.renderer = new Renderer(this.container, CONFIG.renderer);
       this.sceneManager = new SceneManager(CONFIG.scene);
-      this.camera = new Camera(CONFIG.camera);
+      this.camera = new Camera({
+        ...CONFIG.camera,
+        initialPosition: CONFIG.camera.overviewPosition,
+        initialTarget: CONFIG.camera.overviewTarget,
+      });
       this.camera.attachOrbitControls(this.renderer.domElement);
-      this.chaseCamera = new GameCamera(this.camera.getCamera(), CONFIG.stadium);
+      this.chaseCamera = new GameCamera(this.camera.getCamera(), CONFIG.camera);
 
       this.resizeManager = new ResizeManager(this.container, {
         maxPixelRatio: CONFIG.renderer.maxPixelRatio,
@@ -98,11 +107,19 @@ export class Game {
         }),
       );
 
-      // Stadium must be built first so Lighting can attach spotlights to floodlightAnchors.
-      this.stadium = new Stadium(CONFIG.stadium);
+      // Build shared parametric arena geometry once for BOTH visuals and Rapier physics.
+      this._arenaData = buildArenaGeometry(PHYSICS_CONFIG.arena);
+      this._goalSensorSpecs = getGoalSensorSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.ball.radius);
+      this._boostPadSpecs = getBoostPadSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.boostPads);
+
+      // Stadium must build before Lighting so floodlightAnchors are available.
+      this.stadium = new Stadium(CONFIG.stadium, this._arenaData, this._boostPadSpecs);
       this.sceneManager.add(this.stadium.group, 'environment');
 
-      this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium);
+      this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium, {
+        renderer: this.renderer.instance,
+        scene: this.sceneManager.scene,
+      });
       this.sceneManager.add(this.lighting.group, 'lighting');
 
       this.goalEffects = new GoalEffects(CONFIG.stadium);
@@ -117,12 +134,54 @@ export class Game {
         return;
       }
 
-      const arena = this.physics.createArenaColliders(
-        PHYSICS_CONFIG.ground,
+      const arenaPhysics = this.physics.createArenaTrimesh(
+        this._arenaData.collider,
         PHYSICS_CONFIG.arena,
       );
-      this._arenaColliderCount = 1 + arena.colliders.length;
-      this._createTestObject();
+      this._arenaTriangleCount = arenaPhysics.triangleCount;
+
+      // Dynamic ball & symmetrical Team Blue (player) / Team Orange cars
+      this.ball = new Ball(this.physics, PHYSICS_CONFIG.ball, {
+        anisotropy: CONFIG.stadium.quality.anisotropy,
+      });
+      this.sceneManager.add(this.ball.mesh, 'gameplay');
+
+      this.playerCar = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
+        id: 'car-blue',
+        team: 'blue',
+        color: CONFIG.stadium.colors.teamBlue,
+        spawn: PHYSICS_CONFIG.spawns.teamA,
+      });
+      this.sceneManager.add(this.playerCar.mesh, 'gameplay');
+
+      this.opponentCar = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
+        id: 'car-orange',
+        team: 'orange',
+        color: CONFIG.stadium.colors.teamOrange,
+        spawn: PHYSICS_CONFIG.spawns.teamB,
+      });
+      this.sceneManager.add(this.opponentCar.mesh, 'gameplay');
+
+      this.playerController = new CarController(
+        this.playerCar,
+        this.physics,
+        PHYSICS_CONFIG.vehicle,
+      );
+
+      this.match = new Match(
+        this.physics,
+        this._goalSensorSpecs,
+        this._boostPadSpecs,
+        {
+          goalResetDelay: CONFIG.match.goalResetDelay,
+          onGoalScored: (event) => this._handleGoalScored(event),
+          onBoostPadStateChange: (padId, active) => this.stadium?.setBoostPadActive(padId, active),
+          onBoostCollected: ({ vehicleId, amount }) => this._handleBoostCollected(vehicleId, amount),
+          onKickoffReset: () => this._resetEntitiesToKickoff(),
+        },
+      );
+
+      this.setCameraMode(CONFIG.camera.initialMode);
 
       this.loop = new GameLoop({
         fixedTimeStep: PHYSICS_CONFIG.fixedTimeStep,
@@ -136,9 +195,7 @@ export class Game {
       document.addEventListener('visibilitychange', this._handleVisibilityChange);
 
       this.initialized = true;
-      this.hud.setStatus('Running (Three.js + Rapier)');
-
-      // Render one immediate frame so the initial state is visible right away.
+      this.hud.setStatus('Metro Dome Live');
       this._render(1);
       this._pushHudUpdate();
     } catch (error) {
@@ -160,49 +217,62 @@ export class Game {
     }
   }
 
-  resetTestObject() {
-    if (!this.physics || !this._testBody) {
-      return;
-    }
-
-    const spec = PHYSICS_CONFIG.testObject;
-    this.physics.resetBody(this._testBody.rigidBody, {
-      position: spec.spawnPosition,
-      rotation: eulerToQuaternion(spec.initialTiltEuler),
-      linearVelocity: { x: 0, y: 0, z: 0 },
-      angularVelocity: spec.initialAngularVelocity,
-    });
-
-    const freshState = this.physics.getBodyState(this._testBody.rigidBody);
-    this._prevTestState = freshState;
-    this._currTestState = freshState;
+  resetMatch() {
+    if (!this.match) return;
+    this.match.resetKickoff();
+    this._pushHudUpdate();
   }
 
-  toggleCameraMode() {
-    this._chaseEnabled = !this._chaseEnabled;
+  setCameraMode(mode) {
+    if (!CAMERA_MODES.includes(mode)) return;
+    this._cameraMode = mode;
+
     if (this.camera) {
-      this.camera.setOrbitEnabled(!this._chaseEnabled);
-      if (!this._chaseEnabled) {
-        this.camera.resetPose();
+      this.camera.setOrbitEnabled(mode === 'orbit');
+      if (mode === 'overview') {
+        this.camera.setPose(CONFIG.camera.overviewPosition, CONFIG.camera.overviewTarget);
+      } else if (mode === 'orbit') {
+        this.camera.setPose(CONFIG.camera.orbitPosition, CONFIG.camera.orbitTarget);
       }
     }
+
     if (this.chaseCamera) {
       this.chaseCamera.reset();
+      if (mode === 'chase' && this.playerCar && this.ball) {
+        this.chaseCamera.update(
+          0.016,
+          this.playerCar.mesh.position,
+          this.playerCar.mesh.quaternion,
+          this.ball.mesh.position,
+          PHYSICS_CONFIG.arena,
+        );
+      }
     }
+
+    this._pushHudUpdate();
+  }
+
+  cycleCameraMode() {
+    const idx = CAMERA_MODES.indexOf(this._cameraMode);
+    const next = CAMERA_MODES[(idx + 1) % CAMERA_MODES.length];
+    this.setCameraMode(next);
+  }
+
+  toggleBallCam() {
+    if (!this.chaseCamera) return;
+    this.chaseCamera.setBallCam(!this.chaseCamera.ballCam);
     this._pushHudUpdate();
   }
 
   triggerGoalEffect(end) {
-    if (!this.goalEffects) {
-      return;
-    }
+    if (!this.goalEffects) return;
     const targetEnd = end === 1 || end === -1 ? end : (this._lastGoalEnd *= -1);
     this._lastGoalEnd = targetEnd;
     this.goalEffects.trigger(targetEnd);
   }
 
   getDebugState() {
-    if (!this.initialized || !this._currTestState) {
+    if (!this.initialized || !this.ball || !this.playerCar) {
       return null;
     }
     return {
@@ -211,22 +281,25 @@ export class Game {
       fixedStepCount: this.physics?.stepCount ?? 0,
       fps: this._currentFps,
       bodyCount: this.physics?.bodyCount ?? 0,
-      arenaColliderCount: this._arenaColliderCount,
+      colliderCount: this.physics?.colliderCount ?? 0,
+      arenaTriangles: this._arenaTriangleCount,
       floodlightCount: this.stadium?.floodlightAnchors?.length ?? 0,
-      cameraMode: this._chaseEnabled ? 'chase' : 'orbit',
+      cameraMode: this._cameraMode,
+      ballCam: this.chaseCamera?.ballCam ?? true,
       canvasSize: this.resizeManager?.size ?? null,
-      stadium: {
-        width: CONFIG.stadium.field.width,
-        length: CONFIG.stadium.field.length,
-        wallHeight: CONFIG.stadium.wall.height,
-        goal: { ...CONFIG.stadium.goal },
+      arena: { ...PHYSICS_CONFIG.arena },
+      match: this.match?.getDebugSummary() ?? null,
+      ball: {
+        position: { ...this.ball.currState.position },
+        speed: this.ball.currState.speed,
       },
-      testObject: {
-        position: { ...this._currTestState.position },
-        rotation: { ...this._currTestState.rotation },
-        speed: this._currTestState.speed,
+      playerCar: {
+        position: { ...this.playerCar.currState.position },
+        speed: this.playerCar.currState.speed,
+        boost: Math.round(this.playerCar.boost),
+        grounded: this.playerCar.grounded,
+        surfaceNormal: { ...this.playerCar.surfaceNormal },
       },
-      goalEffectTime: this.goalEffects?.time ?? 1,
       input: this.input?.getSnapshot() ?? {},
     };
   }
@@ -260,6 +333,21 @@ export class Game {
       this.input = null;
     }
 
+    if (this.playerCar) {
+      this.playerCar.dispose();
+      this.playerCar = null;
+    }
+
+    if (this.opponentCar) {
+      this.opponentCar.dispose();
+      this.opponentCar = null;
+    }
+
+    if (this.ball) {
+      this.ball.dispose();
+      this.ball = null;
+    }
+
     if (this.goalEffects) {
       this.goalEffects.dispose();
       this.goalEffects = null;
@@ -276,6 +364,8 @@ export class Game {
     }
 
     this.chaseCamera = null;
+    this.playerController = null;
+    this.match = null;
 
     if (this.camera) {
       this.camera.dispose();
@@ -301,65 +391,67 @@ export class Game {
       this.hud.dispose();
       this.hud = null;
     }
-
-    this._testBody = null;
-    this._testMesh = null;
-    this._prevTestState = null;
-    this._currTestState = null;
   }
 
-  _createTestObject() {
-    const physicsSpec = PHYSICS_CONFIG.testObject;
-    const { halfExtents, spawnPosition, initialTiltEuler, initialAngularVelocity } = physicsSpec;
-
-    this._testBody = this.physics.createDynamicBox({
-      halfExtents,
-      position: spawnPosition,
-      rotation: eulerToQuaternion(initialTiltEuler),
-      angularVelocity: initialAngularVelocity,
-      friction: physicsSpec.friction,
-      restitution: physicsSpec.restitution,
-      density: physicsSpec.density,
-    });
-
-    const initialState = this.physics.getBodyState(this._testBody.rigidBody);
-    this._prevTestState = initialState;
-    this._currTestState = initialState;
-
-    const geometry = new THREE.BoxGeometry(
-      halfExtents.x * 2,
-      halfExtents.y * 2,
-      halfExtents.z * 2,
-    );
-    const material = new THREE.MeshStandardMaterial({
-      color: CONFIG.testObject.color,
-      roughness: CONFIG.testObject.roughness,
-      metalness: CONFIG.testObject.metalness,
-    });
-
-    this._testMesh = new THREE.Mesh(geometry, material);
-    this._testMesh.name = 'temporary-test-box';
-    this._testMesh.castShadow = true;
-    this._testMesh.receiveShadow = true;
-
-    this.sceneManager.add(this._testMesh, 'debug');
+  _handleGoalScored(event) {
+    this.goalEffects?.trigger(event.end);
+    this.stadium?.updateScoreboard(event.scores.blue, event.scores.orange);
+    this.hud?.setStatus(event.scoringTeam === 'blue' ? 'GOAL — BLUE SCORES!' : 'GOAL — ORANGE SCORES!');
+    this._pushHudUpdate();
   }
 
-  _fixedUpdate(_fixedDt) {
-    this._prevTestState = this._currTestState;
+  _handleBoostCollected(vehicleId, amount) {
+    const car =
+      vehicleId === this.playerCar?.id
+        ? this.playerCar
+        : vehicleId === this.opponentCar?.id
+          ? this.opponentCar
+          : null;
+    if (!car) return false;
+    return car.addBoost(amount);
+  }
+
+  _resetEntitiesToKickoff() {
+    this.ball?.reset(PHYSICS_CONFIG.spawns.ball);
+    this.playerCar?.reset(PHYSICS_CONFIG.spawns.teamA, true);
+    this.opponentCar?.reset(PHYSICS_CONFIG.spawns.teamB, true);
+    this.chaseCamera?.reset();
+    this.hud?.setStatus('Metro Dome Live');
+  }
+
+  _fixedUpdate(fixedDt) {
+    const controls = this.input.getSnapshot();
+
+    this.ball.capturePrevState();
+    this.playerCar.capturePrevState();
+    this.opponentCar.capturePrevState();
+
+    this.playerController.fixedUpdate(fixedDt, controls);
     this.physics.step();
-    this._currTestState = this.physics.getBodyState(this._testBody.rigidBody);
+
+    this.ball.captureCurrState();
+    this.playerCar.captureCurrState();
+    this.opponentCar.captureCurrState();
+
+    this.match.processSensorEvents();
+    this.match.fixedUpdate(fixedDt);
   }
 
   _update(dt) {
-    if (this.input.wasActionJustPressed('resetTest')) {
-      this.resetTestObject();
+    if (this.input.wasActionJustPressed('resetMatch')) {
+      this.resetMatch();
     }
     if (this.input.wasActionJustPressed('toggleCamera')) {
-      this.toggleCameraMode();
+      this.cycleCameraMode();
+    }
+    if (this.input.wasActionJustPressed('toggleBallCam')) {
+      this.toggleBallCam();
     }
     if (this.input.wasActionJustPressed('triggerGoalEffect')) {
       this.triggerGoalEffect();
+    }
+    if (this.input.wasActionJustPressed('kickBallTest')) {
+      this.ball?.applyTestKick({ x: 0, y: 7, z: -32 });
     }
     this.input.clearTransitions();
 
@@ -367,8 +459,14 @@ export class Game {
     this.lighting.update(dt);
     this.goalEffects.update(dt);
 
-    if (this._chaseEnabled && this.chaseCamera && this._testMesh) {
-      this.chaseCamera.update(dt, this._chaseStandInPos, this._testMesh.position);
+    if (this._cameraMode === 'chase' && this.chaseCamera) {
+      this.chaseCamera.update(
+        dt,
+        this.playerCar.mesh.position,
+        this.playerCar.mesh.quaternion,
+        this.ball.mesh.position,
+        PHYSICS_CONFIG.arena,
+      );
     } else {
       this.camera.update(dt);
     }
@@ -389,48 +487,36 @@ export class Game {
   }
 
   _render(alpha) {
-    if (this._testMesh && this._prevTestState && this._currTestState) {
-      this._prevPosVec.set(
-        this._prevTestState.position.x,
-        this._prevTestState.position.y,
-        this._prevTestState.position.z,
-      );
-      this._currPosVec.set(
-        this._currTestState.position.x,
-        this._currTestState.position.y,
-        this._currTestState.position.z,
-      );
-      this._testMesh.position.lerpVectors(this._prevPosVec, this._currPosVec, alpha);
+    const steerInput = this.input
+      ? (this.input.isActionDown('steerRight') ? 1 : 0) -
+        (this.input.isActionDown('steerLeft') ? 1 : 0)
+      : 0;
+    const visualDt = Math.min(0.05, PHYSICS_CONFIG.fixedTimeStep);
 
-      this._prevQuat.set(
-        this._prevTestState.rotation.x,
-        this._prevTestState.rotation.y,
-        this._prevTestState.rotation.z,
-        this._prevTestState.rotation.w,
-      );
-      this._currQuat.set(
-        this._currTestState.rotation.x,
-        this._currTestState.rotation.y,
-        this._currTestState.rotation.z,
-        this._currTestState.rotation.w,
-      );
-      this._testMesh.quaternion.slerpQuaternions(this._prevQuat, this._currQuat, alpha);
-    }
+    this.ball?.syncVisual(alpha);
+    this.playerCar?.syncVisual(alpha, visualDt, steerInput);
+    this.opponentCar?.syncVisual(alpha, visualDt, 0);
 
     this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
   }
 
   _pushHudUpdate() {
-    if (!this.hud || !this._currTestState) {
-      return;
-    }
+    if (!this.hud || !this.playerCar || !this.match) return;
     this.hud.update({
       fps: this._currentFps,
-      fixedStepCount: this.physics.stepCount,
-      testBodyY: this._currTestState.position.y,
-      testBodySpeed: this._currTestState.speed,
-      bodyCount: this.physics.bodyCount,
-      cameraMode: this._chaseEnabled ? 'Chase' : 'Orbit',
+      scores: this.match.scores,
+      boost: this.playerCar.boost,
+      carSpeed: this.playerCar.currState.speed,
+      grounded: this.playerCar.grounded,
+      cameraMode:
+        this._cameraMode === 'chase'
+          ? this.chaseCamera?.ballCam
+            ? 'Chase (Ball)'
+            : 'Chase (Car)'
+          : this._cameraMode === 'overview'
+            ? 'Overview'
+            : 'Orbit',
+      fixedStepCount: this.physics?.stepCount ?? 0,
     });
   }
 

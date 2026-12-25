@@ -1,10 +1,12 @@
 :root {
-  --bg-color: #b9cbd6;
-  --hud-bg: rgba(39, 49, 60, 0.82);
-  --hud-border: rgba(232, 235, 237, 0.2);
-  --text-primary: #eef4ea;
-  --text-secondary: #cbd5e1;
-  --accent: #14a3a8;
+  --bg-color: #d4b082;
+  --hud-bg: rgba(20, 26, 34, 0.78);
+  --hud-border: rgba(232, 238, 245, 0.22);
+  --text-primary: #f2f5f8;
+  --text-secondary: #c4ceda;
+  --blue: #1b8cff;
+  --orange: #f57a1f;
+  --amber: #ffb238;
   --error-bg: rgba(30, 12, 16, 0.92);
   --error-border: rgba(248, 113, 113, 0.45);
   --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -42,39 +44,79 @@ body {
   height: 100%;
 }
 
-.hud {
+.hud-layer {
   position: fixed;
-  top: 16px;
-  left: 16px;
-  min-width: 240px;
-  padding: 12px 14px;
-  border: 1px solid var(--hud-border);
-  border-radius: 8px;
-  background-color: var(--hud-bg);
-  backdrop-filter: blur(6px);
-  font-size: 12px;
-  line-height: 1.4;
+  inset: 0;
   pointer-events: none;
   user-select: none;
 }
 
-.hud-title {
-  margin-bottom: 4px;
+.scoreboard {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(6px);
+}
+
+.score-team {
+  min-width: 38px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+  color: #fff;
+}
+
+.score-blue {
+  background: linear-gradient(135deg, #1b8cff, #0e5bb5);
+}
+
+.score-orange {
+  background: linear-gradient(135deg, #f57a1f, #b84a0b);
+}
+
+.score-title {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--accent);
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+}
+
+.hud {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  max-width: 245px;
+  padding: 10px 12px;
+  border: 1px solid var(--hud-border);
+  border-radius: 8px;
+  background-color: var(--hud-bg);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .hud-status {
-  margin-bottom: 8px;
-  color: var(--text-secondary);
+  margin-bottom: 6px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--amber);
 }
 
 .hud-metrics {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 2px 14px;
+  gap: 2px 12px;
   margin: 0;
   font-family: var(--font-mono);
 }
@@ -90,11 +132,55 @@ body {
 }
 
 .hud-hint {
-  margin-top: 8px;
+  margin-top: 7px;
   padding-top: 6px;
   border-top: 1px solid var(--hud-border);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 10px;
+}
+
+.boost-meter {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 150px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(6px);
+  text-align: right;
+}
+
+.boost-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.boost-value {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--amber);
+}
+
+.boost-track {
+  margin-top: 6px;
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.boost-fill {
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--orange), var(--amber));
+  transition: width 0.06s linear;
 }
 
 .error-overlay {

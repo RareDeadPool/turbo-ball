@@ -1,105 +1,84 @@
-# Architecture
-
-This document describes the **actual implemented** TurboBall codebase (`v0.2.0`), with Claude's stadium visual package integrated into the engineering foundation.
+# Architecture — TurboBall Metro Dome (`v0.3.0`)
 
 ## Directory Layout
 
 ```text
 turboball/
-├── public/
-│   └── assets/
-│       ├── models/         # Reserved for 3D models (.glb/.gltf)
-│       ├── textures/       # Reserved for texture maps
-│       ├── environments/   # Reserved for HDR/EXR environment maps
-│       └── audio/          # Reserved for audio assets
+├── public/assets/{models,textures,environments,audio}/  # Reserved (.gitkeep)
 ├── src/
 │   ├── core/
-│   │   ├── Config.js       # App, renderer, scene, camera, stadium, input, HUD config
-│   │   ├── Game.js         # Central orchestrator & subsystem lifecycle owner
-│   │   └── GameLoop.js     # rAF loop with clamped delta and fixed-step accumulator
+│   │   ├── Config.js         # Centralized visual, camera, lighting, input & HUD config
+│   │   ├── Game.js           # Central orchestrator & single PhysicsWorld / loop owner
+│   │   └── GameLoop.js       # rAF loop with clamped delta and 1/60s fixed accumulator
 │   ├── engine/
-│   │   ├── Renderer.js     # WebGLRenderer wrapper and canvas lifecycle
-│   │   ├── ResizeManager.js# Viewport/container resize & pixelRatio observer
-│   │   └── SceneManager.js # Root THREE.Scene and named top-level layer groups
-│   ├── scene/
-│   │   ├── Camera.js       # PerspectiveCamera wrapper + optional OrbitControls
-│   │   ├── Field.js        # Procedural CanvasTexture turf pitch & markings
-│   │   ├── GameCamera.js   # Damped arena-clamped chase camera (car + ball)
-│   │   ├── Goals.js        # Goal posts, crossbars, floor strips, and line nets
-│   │   ├── Lighting.js     # Hemisphere + sun key light + corner floodlight spots
-│   │   ├── Materials.js    # Shared PBR materials, unit-box factory, disposeTree helper
-│   │   └── Stadium.js      # Full stadium (pitch, goals, walls, stands, arches, towers)
-│   ├── effects/
-│   │   └── GoalEffects.js  # Goal celebration flash PointLight & expanding RingGeometry
+│   │   ├── Renderer.js       # Three.js WebGLRenderer wrapper (ACES, sRGB, PCFShadowMap)
+│   │   ├── ResizeManager.js  # Viewport / ResizeObserver & DPR clamping
+│   │   └── SceneManager.js   # Root THREE.Scene and named layer groups
 │   ├── physics/
-│   │   ├── PhysicsConfig.js# Pure physics & arena collider constants (no Three.js/DOM)
-│   │   └── PhysicsWorld.js # Rapier WASM init, World, arena colliders, dynamic bodies
+│   │   ├── ArenaGeometry.js  # Pure-JS curved-bowl mesh, hex cage, sensor & boost specs
+│   │   ├── PhysicsConfig.js  # Pure constants: 64x100x24 dome, car, ball, pads, spawns
+│   │   └── PhysicsWorld.js   # Single Rapier world, trimesh, sensors, EventQueue, raycasts
+│   ├── scene/
+│   │   ├── ArenaShell.js     # Floor, curved ramps, glass dome, hex cage, recessed goals
+│   │   ├── ArenaStructures.js# 3-tier stands, instanced crowd, arches, LED ribbons, flags, jumbotrons, monument
+│   │   ├── ArenaTextures.js  # Procedural CanvasTextures + golden-hour sky dome shader
+│   │   ├── BoostPads.js      # 6 large orb pads & 28 small hex floor pads
+│   │   ├── Camera.js         # PerspectiveCamera wrapper + OrbitControls
+│   │   ├── CitySkyline.js    # Surrounding glass skyscrapers & horizon haze
+│   │   ├── GameCamera.js     # Damped Chase camera (Ball Cam / Car Cam, dome-clamped)
+│   │   ├── Lighting.js       # Sun, hemisphere, bounce rim, corner floodlights & PMREM IBL
+│   │   ├── Materials.js      # Shared PBR material library & safe subtree disposal
+│   │   └── Stadium.js        # Metro Dome visual orchestrator (live scoreboard + animations)
+│   ├── effects/
+│   │   └── GoalEffects.js    # Goal celebration flash light & expanding shockwave ring
+│   ├── vehicles/
+│   │   ├── Car.js            # Sculpted 4x2x1.4m arcade coupe mesh + dynamic Rapier body
+│   │   └── CarController.js  # Dual-ray surface-normal suspension & wall-driving controller
+│   ├── gameplay/
+│   │   ├── Ball.js           # CCD sphere ball (r=2.0m) with hex metallic texture
+│   │   ├── Goal.js           # Non-blocking Rapier goal sensor wrapper (ball-only, latched)
+│   │   └── Match.js          # Score tracking, boost pad cooldowns & kickoff resets
 │   ├── input/
-│   │   └── InputManager.js # Keyboard state, action bindings, per-frame edge states
+│   │   └── InputManager.js   # Keyboard actions, preventDefault on game keys, focus resets
 │   ├── ui/
-│   │   └── HUD.js          # Minimal diagnostic overlay fed plain data snapshots
+│   │   └── HUD.js            # Scoreboard, compact telemetry panel & boost meter
 │   ├── utils/
-│   │   └── disposeObject.js# Recursive Three.js geometry/material/texture/InstancedMesh disposal
-│   └── main.js             # Entry point, error boundary, HMR/unload disposal
-├── styles/
-│   └── main.css            # Base reset, full-viewport canvas, CSS variables, HUD & error UI
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DEVELOPMENT.md
-│   └── AGENT_HANDOFF.md
+│   │   └── disposeObject.js  # Recursive geometry/material/texture/InstancedMesh disposal
+│   └── main.js               # Bootstrap, error boundary, HMR & unload cleanup
+├── styles/main.css
+├── docs/{ARCHITECTURE.md,DEVELOPMENT.md,AGENT_HANDOFF.md}
 ├── index.html
 ├── package.json
-├── vite.config.js
-└── README.md
+└── vite.config.js
 ```
 
-### Planned Future Directories (Not Yet Created)
+## Single-Source-of-Truth Arena Geometry
 
-- `src/vehicles/` (`Car.js`, `CarController.js`, `VehicleConfig.js`) — arcade vehicle physics and visual assembly
-- `src/gameplay/` (`Ball.js`, `Goal.js`, `Match.js`) — ball physics, goal detection, match state machine
+`src/physics/ArenaGeometry.js` has zero `three` or DOM imports and builds:
 
-## Core Design Boundaries
+- **`64 × 100 × 24 m` enclosed dome** centered at `(0, 0, 0)` with `y = 0` playable floor.
+- **Continuous perimeter sweep** (`cornerRadius = 12 m`, `floorCurveRadius = 5.5 m`, `ceilingCurveRadius = 6.0 m`, smooth goal-mouth apron taper `4.5 m`).
+- **Two recessed tunnel goals** (`18 × 9 × 9 m` at `z = ±50..±59`) with rounded-arch steel portals, interior ribs, rear shutters/nets, and curved rear corners.
+- **One watertight inward-oriented trimesh** (`3,264` triangles, `0` NaNs, `0` degenerate triangles) passed to both Rapier (`RAPIER.TriMeshFlags.ORIENTED`) and Three.js (`ArenaShell.js` sub-meshes).
+- **Goal sensor specs** (2 cuboids strictly behind each goal line so the full `2.0 m` ball must cross).
+- **Boost pad specs** (`6` large `+100` pads + `28` small `+12` pads strictly inside the flat floor).
+- **Hexagonal enclosure segments** (exact flat-top honeycomb tiling hugging the curved dome, color-split Blue / Neutral / Orange).
 
-1. **Physics is isolated from rendering and DOM.**
-   - `src/physics/PhysicsConfig.js` and `src/physics/PhysicsWorld.js` have zero imports from `three` or browser DOM APIs.
-   - `PHYSICS_CONFIG` is the single source of truth for playable dimensions (`60 × 96 m` pitch, `9 m` walls, `16 × 6 × 5 m` goals). `CONFIG.stadium` reads those dimensions directly so visuals and Rapier colliders never drift.
+## Physics & Fixed-Timestep Lifecycle
 
-2. **Rendering does not own gameplay logic.**
-   - `Stadium.js`, `Field.js`, `Goals.js`, `Lighting.js`, `Materials.js`, and `GoalEffects.js` are purely visual.
-   - `PhysicsWorld.createArenaColliders()` builds matching static Rapier box colliders for the floor (extended beneath both goal recesses), side/end walls with goal openings, and goal enclosures.
-   - `Game.js` synchronizes physics snapshots to visual meshes using interpolation (`lerpVectors` / `slerpQuaternions`) during `_render(alpha)`.
+- One shared `PhysicsWorld` (`@dimforge/rapier3d-compat` `0.21.0`) with `EventQueue(true)`.
+- `GameLoop` runs `1/60s` fixed steps (clamped frame delta `0.1s`, max `5` substeps).
+- Per fixed step:
+  1. Capture previous ball & car transforms.
+  2. `CarController.fixedUpdate(dt, controls)` performs dual surface-normal raycasts (local-down + angled forward-down), spring-damper ride height, speed-scaled wall adhesion, tangential slope gravity, steering around `N`, boost/jump impulses, and safe ceiling/wall detachment when momentum drops.
+  3. `PhysicsWorld.step()` steps world + `EventQueue`.
+  4. Capture current transforms for render interpolation (`lerpVectors` / `slerpQuaternions`).
+  5. `Match.processSensorEvents()` drains non-blocking goal & boost sensor overlaps (ball-only latched goal triggers; vehicle-only boost pickups).
+  6. `Match.fixedUpdate(dt)` ticks boost pad cooldowns and post-goal kickoff resets.
 
-3. **Coordinate convention & ground alignment.**
-   - Right-handed Y-up coordinate system (1 unit = 1 meter), centered at origin `(0, 0, 0)`.
-   - Pitch spans `x ∈ [-30, +30]`, `z ∈ [-48, +48]`. Goals sit at `z = +48..+53` (`teamA`, teal) and `z = -48..-53` (`teamB`, coral).
-   - Physics floor slab sits at `y = -0.5` with thickness `1`, placing the collision surface at exact **`y = 0`**, matching `Field.js`.
-   - Outer wall inner faces sit at `x = ±30` and `z = ±48` (wall thickness `0.4`).
+## Scene Layering
 
-4. **Scene layer organization (`SceneManager.layers`).**
-   - `environment` — `Stadium.group` (apron, field, goals, walls, stands, canopies, arches, towers)
-   - `lighting` — `Lighting.group` (hemisphere, sun directional light, 4 corner floodlights)
-   - `gameplay` — `GoalEffects.group` (plus future cars and ball)
-   - `debug` — temporary verification test box (`_testMesh`)
-
-## Initialization Flow
-
-`src/main.js` → `new Game(container)` → `await game.init()` → `game.start()`:
-
-1. `InputManager` binds keyboard/focus listeners using `CONFIG.input.bindings`.
-2. `HUD` mounts the diagnostic overlay inside `#app`.
-3. `Renderer` creates `THREE.WebGLRenderer` and appends the canvas to `#app`.
-4. `SceneManager` creates `THREE.Scene`, sky background (`#b9cbd6`), fog (`150..420`), and named layer groups.
-5. `Camera` creates `THREE.PerspectiveCamera` (`fov: 60`, `near: 0.5`, `far: 600`), attaches `OrbitControls`, and `GameCamera` wraps the camera instance for chase mode.
-6. `ResizeManager` observes `#app` and `window`, subscribing `renderer.setSize` and `camera.resize` immediately.
-7. `Stadium` is built first so its `floodlightAnchors` feed directly into `Lighting`.
-8. `GoalEffects` is instantiated and mounted in the `gameplay` layer.
-9. `PhysicsWorld.init()` initializes Rapier WASM and creates `RAPIER.World`.
-10. `PhysicsWorld.createArenaColliders()` builds static ground, wall, and goal enclosures; `_createTestObject()` spawns the temporary dynamic verification box.
-11. `GameLoop` is configured with `PHYSICS_CONFIG.fixedTimeStep`, `maxSubSteps`, and `maxFrameDelta`.
-12. One immediate frame is rendered and HUD diagnostics are pushed before `game.start()` begins `requestAnimationFrame`.
-
-## Resource Lifecycle & Disposal
-
-- `disposeObject()` disposes geometries, materials (including arrays), standard texture map slots, and `InstancedMesh` GPU buffers without double-disposing shared references.
-- `Materials.disposeTree()` delegates to `disposeObject()` and removes/clears the root group.
-- `Game.dispose()` cleanly tears down `GoalEffects`, `Stadium`, `Lighting`, `Camera` (including `OrbitControls.dispose()`), `SceneManager`, `Renderer`, `PhysicsWorld` (`world.free()`), `InputManager`, `ResizeManager`, `GameLoop`, and `HUD`.
+- `environment` — `Stadium.group` (sky dome, city skyline, shell, stands/crowd, arches, flags, ribbons, jumbotrons, boost pads)
+- `lighting` — `Lighting.group` (hemisphere, sun directional shadows, cool rim bounce, 4 corner floodlights + procedural `PMREMGenerator` environment map)
+- `gameplay` — `GoalEffects.group`, `Ball.mesh`, `Car.mesh` (Blue player & Orange opponent stand-in)
+- `debug` — reserved for temporary inspection helpers

@@ -89,6 +89,15 @@ export class InputManager {
     if (this._isEditableTarget(event.target)) {
       return;
     }
+    if (
+      event.code === 'Space' ||
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight'
+    ) {
+      event.preventDefault();
+    }
     if (!event.repeat && !this._pressedCodes.has(event.code)) {
       this._justPressedCodes.add(event.code);
     }

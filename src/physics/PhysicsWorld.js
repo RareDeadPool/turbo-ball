@@ -11,14 +11,12 @@ function ensureRapierInitialized() {
 }
 
 /**
- * Pure math helper converting XYZ Euler radians to a unit quaternion,
- * avoiding any dependency on Three.js inside the physics layer.
+ * Pure math helpers avoiding any dependency on Three.js inside the physics layer.
  */
 export function eulerToQuaternion({ x = 0, y = 0, z = 0 } = {}) {
   const hx = x * 0.5;
   const hy = y * 0.5;
   const hz = z * 0.5;
-
   const cx = Math.cos(hx);
   const sx = Math.sin(hx);
   const cy = Math.cos(hy);
@@ -34,15 +32,25 @@ export function eulerToQuaternion({ x = 0, y = 0, z = 0 } = {}) {
   };
 }
 
+export function yawToQuaternion(yaw = 0) {
+  const half = yaw * 0.5;
+  return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+}
+
 /**
- * Manages the Rapier 3D physics world lifecycle, body creation, stepping, and teardown.
- * Kept strictly independent from rendering and DOM code.
+ * Manages the single shared Rapier 3D physics world lifecycle, trimesh arena colliders,
+ * non-blocking goal/boost sensors, dynamic vehicles/ball, raycasts, and collision events.
+ *
+ * Kept strictly independent from Three.js and DOM APIs.
  */
 export class PhysicsWorld {
   constructor(config = PHYSICS_CONFIG) {
     this.config = config;
     this.world = null;
+    this.eventQueue = null;
     this.stepCount = 0;
+    this.sensorMetadata = new Map();
+    this.entityMetadata = new Map();
   }
 
   get isInitialized() {
@@ -51,6 +59,10 @@ export class PhysicsWorld {
 
   get bodyCount() {
     return this.world ? this.world.bodies.len() : 0;
+  }
+
+  get colliderCount() {
+    return this.world ? this.world.colliders.len() : 0;
   }
 
   async init() {
@@ -63,88 +75,108 @@ export class PhysicsWorld {
     const { x, y, z } = this.config.gravity;
     this.world = new RAPIER.World({ x, y, z });
     this.world.timestep = this.config.fixedTimeStep;
+    this.eventQueue = new RAPIER.EventQueue(true);
     this.stepCount = 0;
-  }
-
-  createGroundPlane(groundConfig = this.config.ground, extraDepth = 0) {
-    this._assertInitialized();
-
-    const halfWidth = groundConfig.width * 0.5;
-    const halfDepth = (groundConfig.depth + extraDepth) * 0.5;
-    const halfThickness = groundConfig.thickness * 0.5;
-
-    // Position the slab center at -halfThickness so the top collision plane sits at y = 0.
-    const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -halfThickness, 0);
-    const rigidBody = this.world.createRigidBody(bodyDesc);
-
-    const colliderDesc = RAPIER.ColliderDesc.cuboid(halfWidth, halfThickness, halfDepth)
-      .setFriction(groundConfig.friction)
-      .setRestitution(groundConfig.restitution);
-
-    const collider = this.world.createCollider(colliderDesc, rigidBody);
-    return { rigidBody, collider };
+    this.sensorMetadata.clear();
+    this.entityMetadata.clear();
   }
 
   /**
-   * Builds static arena floor, perimeter walls (with goal openings), and goal enclosures
-   * matching the stadium visual dimensions centered at the origin.
+   * Registers the watertight Metro Dome trimesh collider directly from ArenaGeometry.
+   * Uses the exact same vertices and inward-oriented indices used for rendering.
    */
-  createArenaColliders(
-    groundConfig = this.config.ground,
-    arenaConfig = this.config.arena,
-  ) {
+  createArenaTrimesh(colliderMesh, arenaConfig = this.config.arena) {
     this._assertInitialized();
 
-    const W = groundConfig.width;
-    const L = groundConfig.depth;
-    const H = arenaConfig.wallHeight;
-    const T = arenaConfig.wallThickness;
-    const GW = arenaConfig.goalWidth;
-    const GH = arenaConfig.goalHeight;
-    const GD = arenaConfig.goalDepth;
-
-    // Extend floor depth to cover both goal recesses cleanly at y = 0.
-    const ground = this.createGroundPlane(groundConfig, GD * 2);
-
     const arenaBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    const colliders = [];
+    const desc = RAPIER.ColliderDesc.trimesh(
+      colliderMesh.positions,
+      colliderMesh.indices,
+      RAPIER.TriMeshFlags.ORIENTED,
+    )
+      .setFriction(arenaConfig.wallFriction)
+      .setRestitution(arenaConfig.wallRestitution);
 
-    const addBoxCollider = (sizeX, sizeY, sizeZ, posX, posY, posZ) => {
-      const desc = RAPIER.ColliderDesc.cuboid(sizeX * 0.5, sizeY * 0.5, sizeZ * 0.5)
-        .setTranslation(posX, posY, posZ)
-        .setFriction(arenaConfig.wallFriction)
-        .setRestitution(arenaConfig.wallRestitution);
-      colliders.push(this.world.createCollider(desc, arenaBody));
-    };
+    const collider = this.world.createCollider(desc, arenaBody);
+    this.entityMetadata.set(collider.handle, { type: 'arena' });
+    return { arenaBody, collider, triangleCount: colliderMesh.indices.length / 3 };
+  }
 
-    // Side walls (inner faces at x = +-W/2)
-    for (const s of [-1, 1]) {
-      addBoxCollider(T, H, L + T * 2, s * (W * 0.5 + T * 0.5), H * 0.5, 0);
+  createSensorBox({ halfExtents, position, metadata }) {
+    this._assertInitialized();
+
+    const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(
+      position.x,
+      position.y,
+      position.z,
+    );
+    const rigidBody = this.world.createRigidBody(bodyDesc);
+    const colliderDesc = RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
+      .setSensor(true)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+
+    const collider = this.world.createCollider(colliderDesc, rigidBody);
+    if (metadata) {
+      this.sensorMetadata.set(collider.handle, metadata);
     }
+    return { rigidBody, collider };
+  }
 
-    // End walls with goal openings (inner faces at z = +-L/2)
-    const sideSegWidth = (W - GW) * 0.5;
-    const headerHeight = H - GH;
-    for (const end of [-1, 1]) {
-      const z = end * (L * 0.5 + T * 0.5);
-      for (const s of [-1, 1]) {
-        const x = s * (GW * 0.5 + sideSegWidth * 0.5);
-        addBoxCollider(sideSegWidth, H, T, x, H * 0.5, z);
-      }
-      if (headerHeight > 0) {
-        addBoxCollider(GW, headerHeight, T, 0, GH + headerHeight * 0.5, z);
-      }
+  createSensorCylinder({ halfHeight, radius, position, metadata }) {
+    this._assertInitialized();
 
-      // Goal recess enclosure (back, left/right sides, roof)
-      const backZ = end * (L * 0.5 + GD + T * 0.5);
-      const midZ = end * (L * 0.5 + GD * 0.5);
-      addBoxCollider(GW + T * 2, GH, T, 0, GH * 0.5, backZ);
-      addBoxCollider(T, GH, GD, -(GW * 0.5 + T * 0.5), GH * 0.5, midZ);
-      addBoxCollider(T, GH, GD, GW * 0.5 + T * 0.5, GH * 0.5, midZ);
-      addBoxCollider(GW + T * 2, T, GD + T, 0, GH + T * 0.5, midZ);
+    const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(
+      position.x,
+      position.y,
+      position.z,
+    );
+    const rigidBody = this.world.createRigidBody(bodyDesc);
+    const colliderDesc = RAPIER.ColliderDesc.cylinder(halfHeight, radius)
+      .setSensor(true)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+
+    const collider = this.world.createCollider(colliderDesc, rigidBody);
+    if (metadata) {
+      this.sensorMetadata.set(collider.handle, metadata);
     }
+    return { rigidBody, collider };
+  }
 
-    return { ground, arenaBody, colliders };
+  createDynamicSphere({
+    radius,
+    position,
+    linearVelocity = { x: 0, y: 0, z: 0 },
+    angularVelocity = { x: 0, y: 0, z: 0 },
+    friction = 0.42,
+    restitution = 0.68,
+    linearDamping = 0.04,
+    angularDamping = 0.08,
+    density = 0.22,
+    enableCcd = true,
+    metadata = null,
+  }) {
+    this._assertInitialized();
+
+    const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(position.x, position.y, position.z)
+      .setLinvel(linearVelocity.x, linearVelocity.y, linearVelocity.z)
+      .setAngvel(angularVelocity)
+      .setLinearDamping(linearDamping)
+      .setAngularDamping(angularDamping)
+      .setCcdEnabled(enableCcd);
+
+    const rigidBody = this.world.createRigidBody(bodyDesc);
+    const colliderDesc = RAPIER.ColliderDesc.ball(radius)
+      .setFriction(friction)
+      .setRestitution(restitution)
+      .setDensity(density)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+
+    const collider = this.world.createCollider(colliderDesc, rigidBody);
+    if (metadata) {
+      this.entityMetadata.set(collider.handle, metadata);
+    }
+    return { rigidBody, collider };
   }
 
   createDynamicBox({
@@ -158,6 +190,8 @@ export class PhysicsWorld {
     linearDamping = this.config.defaults.linearDamping,
     angularDamping = this.config.defaults.angularDamping,
     density = 1.0,
+    enableCcd = true,
+    metadata = null,
   }) {
     this._assertInitialized();
 
@@ -167,21 +201,47 @@ export class PhysicsWorld {
       .setLinvel(linearVelocity.x, linearVelocity.y, linearVelocity.z)
       .setAngvel(angularVelocity)
       .setLinearDamping(linearDamping)
-      .setAngularDamping(angularDamping);
+      .setAngularDamping(angularDamping)
+      .setCcdEnabled(enableCcd);
 
     const rigidBody = this.world.createRigidBody(bodyDesc);
 
-    const colliderDesc = RAPIER.ColliderDesc.cuboid(
-      halfExtents.x,
-      halfExtents.y,
-      halfExtents.z,
-    )
+    const colliderDesc = RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
       .setFriction(friction)
       .setRestitution(restitution)
-      .setDensity(density);
+      .setDensity(density)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(colliderDesc, rigidBody);
+    if (metadata) {
+      this.entityMetadata.set(collider.handle, metadata);
+    }
     return { rigidBody, collider };
+  }
+
+  /**
+   * Raycast ignoring sensor volumes and optionally excluding a specific rigid body.
+   */
+  castRay(origin, direction, maxToi, excludeRigidBody = null) {
+    this._assertInitialized();
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRayAndGetNormal(
+      ray,
+      maxToi,
+      false,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      undefined,
+      excludeRigidBody ?? undefined,
+    );
+    if (!hit) {
+      return null;
+    }
+    return {
+      timeOfImpact: hit.timeOfImpact,
+      normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+      colliderHandle: hit.collider.handle,
+    };
   }
 
   resetBody(
@@ -191,6 +251,7 @@ export class PhysicsWorld {
       rotation = { x: 0, y: 0, z: 0, w: 1 },
       linearVelocity = { x: 0, y: 0, z: 0 },
       angularVelocity = { x: 0, y: 0, z: 0 },
+      gravityScale = 1,
     },
   ) {
     this._assertInitialized();
@@ -198,6 +259,7 @@ export class PhysicsWorld {
     rigidBody.setRotation(rotation, true);
     rigidBody.setLinvel(linearVelocity, true);
     rigidBody.setAngvel(angularVelocity, true);
+    rigidBody.setGravityScale(gravityScale, true);
     rigidBody.wakeUp();
   }
 
@@ -210,8 +272,39 @@ export class PhysicsWorld {
 
   step() {
     this._assertInitialized();
-    this.world.step();
+    this.world.step(this.eventQueue);
     this.stepCount += 1;
+  }
+
+  /**
+   * Drains non-blocking collision/sensor events generated during the last step().
+   * Calls callback({ sensor, entity, started, handle1, handle2 }) for sensor overlaps.
+   */
+  drainSensorEvents(onSensorEvent) {
+    if (!this.eventQueue) return;
+
+    this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
+      const s1 = this.sensorMetadata.get(handle1);
+      const s2 = this.sensorMetadata.get(handle2);
+
+      if (s1) {
+        onSensorEvent({
+          sensor: s1,
+          entity: this.entityMetadata.get(handle2) ?? null,
+          started,
+          sensorHandle: handle1,
+          otherHandle: handle2,
+        });
+      } else if (s2) {
+        onSensorEvent({
+          sensor: s2,
+          entity: this.entityMetadata.get(handle1) ?? null,
+          started,
+          sensorHandle: handle2,
+          otherHandle: handle1,
+        });
+      }
+    });
   }
 
   getBodyState(rigidBody) {
@@ -230,10 +323,16 @@ export class PhysicsWorld {
   }
 
   dispose() {
+    if (this.eventQueue) {
+      this.eventQueue.free();
+      this.eventQueue = null;
+    }
     if (this.world) {
       this.world.free();
       this.world = null;
     }
+    this.sensorMetadata.clear();
+    this.entityMetadata.clear();
     this.stepCount = 0;
   }
 

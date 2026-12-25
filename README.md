@@ -1,16 +1,8 @@
-# TurboBall
+# TurboBall — Metro Dome (`v0.3.0`)
 
 Browser-based 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js, and Rapier 3D physics.
 
-> **Status:** Engineering foundation (`v0.2.0`) with Claude's stadium visuals integrated — full `60 × 96 m` pitch, goals and nets, perimeter boards/glass, stands, canopies, overhead arch trusses, floodlight towers, daytime lighting, goal celebration effects, orbit/chase camera toggle, and matching static Rapier arena colliders. A temporary falling test box verifies physics updates; cars, ball, scoring, and match logic are not yet implemented.
-
-## Tech Stack
-
-- **Language:** JavaScript (ES Modules, no TypeScript)
-- **Bundler / Dev Server:** Vite
-- **Rendering:** Three.js
-- **Physics:** Rapier 3D (`@dimforge/rapier3d-compat`)
-- **UI / Styling:** HTML & CSS (no UI framework)
+Metro Dome is an enclosed, golden-hour daytime vehicular football arena featuring a watertight curved-bowl driving surface, rounded corners, recessed tunnel goals, glowing hexagonal safety enclosure, multi-tier instanced crowds, sweeping arch trusses, LED advertising ribbons, twin live-score jumbotrons, distant city skyline, boost pads, goal/boost Rapier sensors, dynamic ball physics, and a wall-driving arcade vehicle controller.
 
 ## Quick Start
 
@@ -21,12 +13,19 @@ npm run dev
 
 Open the local URL printed by Vite (default: `http://localhost:5173`).
 
-### Controls
+## Controls
 
-- **Drag / Scroll:** Orbit and zoom around the stadium
-- **`C`:** Toggle arena-clamped chase camera preview
-- **`G`:** Trigger alternating goal celebration effect (`+Z` teal / `-Z` coral)
-- **`R`:** Drop the temporary physics verification box again
+| Key | Action |
+| --- | --- |
+| `W` / `A` / `S` / `D` or Arrow keys | Drive & steer (climb curved walls & rounded corners) |
+| `Shift` | Boost (drains boost meter, refills via floor boost pads) |
+| `E` | Jump along current surface normal |
+| `Space` | Handbrake / powerslide |
+| `C` | Cycle camera (`Chase` → `Overview` → `Orbit`) |
+| `V` | Toggle `Ball Cam` / `Car Cam` inside Chase mode |
+| `B` | Kick ball toward Orange goal (quick test impulse) |
+| `G` | Trigger goal celebration burst |
+| `R` | Reset kickoff positions, ball, cars & boost pads |
 
 ## Scripts
 
@@ -38,6 +37,6 @@ Open the local URL printed by Vite (default: `http://localhost:5173`).
 
 ## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Current module layout, design boundaries, and lifecycles
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — Workflow, coding conventions, and debugging notes
-- [docs/AGENT_HANDOFF.md](docs/AGENT_HANDOFF.md) — Collaboration handoff guide for visual & 3D scene work (Claude)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Actual module layout, curved-bowl geometry, physics/sensor pipeline, and lifecycles
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — Workflow, coding conventions, controls, and physics verification commands
+- [docs/AGENT_HANDOFF.md](docs/AGENT_HANDOFF.md) — Integration decisions, implemented features, verification results, and remaining limitations
