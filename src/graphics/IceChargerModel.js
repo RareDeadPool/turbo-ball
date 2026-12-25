@@ -54,8 +54,8 @@ function mesh(parts, mat, parent, { castShadow = true, receiveShadow = true } = 
  * - Matte chunky rubber tires, brake-dusted 10-spoke brushed aluminum rims & slotted rotors
  * - Heat-blued/scorched titanium twin rear turbine exhaust tips & plasma afterburners
  */
-export function buildIceCharger({ accentColor = '#4eb2ff', anisotropy = 8 } = {}) {
-  const carPBR = createArmoredCarPBR(anisotropy, 2048);
+export function buildIceCharger({ color = '#146ee0', accentColor = '#4ec0ff', anisotropy = 8 } = {}) {
+  const carPBR = createArmoredCarPBR(anisotropy, 2048, color, accentColor);
   const heatTip = createHeatBluedMetalTexture(anisotropy);
   const tirePBR = createTireGrittyPBR(anisotropy);
   const rotorPBR = createBrakeRotorTexture(anisotropy);
@@ -72,9 +72,9 @@ export function buildIceCharger({ accentColor = '#4eb2ff', anisotropy = 8 } = {}
     normalScale: new THREE.Vector2(1.85, 1.85),
     roughness: 1.0,
     metalness: 1.0,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.58,
-    envMapIntensity: 1.35,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 1.38,
   });
   const black = std({
     color: '#101215',

@@ -36,10 +36,10 @@ export const CONFIG = Object.freeze({
   vehicleAssets: Object.freeze({
     playerModelUrl: '/assets/models/dodge_challenger_gt.glb',
     targetLength: PHYSICS_CONFIG.vehicle.length,
-    playerPaint: '#126be0',
-    playerAccent: '#4eb2ff',
-    opponentPaint: '#dc2e1e', // Torch-red widebody Challenger match to user's reference photos!
-    opponentAccent: '#ff9624',
+    playerPaint: '#146ee0',
+    playerAccent: '#4ec0ff',
+    opponentPaint: '#e85d14', // Team Orange battle-worn metallic paint
+    opponentAccent: '#ffa247',
   }),
 
   renderer: Object.freeze({

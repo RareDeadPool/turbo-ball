@@ -133,7 +133,7 @@ function finalizeTexture(canvas, { srgb = false, repeatX = 1, repeatY = 1, aniso
  * - Bright chipped bare-steel edge wear along panel seams & fender creases
  * - Lower-body grime & dried turf mud splatter near UV perimeter edges
  */
-export function createArmoredCarPBR(anisotropy = 8, size = 2048) {
+export function createArmoredCarPBR(anisotropy = 8, size = 2048, baseColor = '#535860', accentColor = '#252930') {
   const { canvas: albedo, ctx: aCtx } = makeCanvas(size, size);
   const { canvas: rough, ctx: rCtx } = makeCanvas(size, size);
   const { canvas: metal, ctx: mCtx } = makeCanvas(size, size);
@@ -159,26 +159,27 @@ export function createArmoredCarPBR(anisotropy = 8, size = 2048) {
   }
   fbmCtx.putImageData(fbmImg, 0, 0);
 
-  // 1. Base gunmetal steel & matte-black center racing stripe
-  aCtx.fillStyle = '#535860';
+  // 1. Base team-colored metallic armor paint & matte-black center racing stripe
+  aCtx.fillStyle = baseColor;
   aCtx.fillRect(0, 0, size, size);
-  aCtx.fillStyle = '#17191d';
+  aCtx.fillStyle = '#14171b';
   aCtx.fillRect(size * 0.37, 0, size * 0.26, size);
-  // Subtle worn pinstripe flanking center armor band
-  aCtx.fillStyle = '#252930';
-  aCtx.fillRect(size * 0.356, 0, size * 0.008, size);
-  aCtx.fillRect(size * 0.636, 0, size * 0.008, size);
+  // Crisp team accent pinstripes flanking the center armor band
+  aCtx.fillStyle = accentColor;
+  aCtx.fillRect(size * 0.354, 0, size * 0.011, size);
+  aCtx.fillRect(size * 0.635, 0, size * 0.011, size);
 
-  // Roughness base: raw steel ~0.43 (110), matte black stripe ~0.68 (173)
-  rCtx.fillStyle = 'rgb(110,110,110)';
+  // Roughness base: metallic painted armor ~0.36 (92), matte black stripe ~0.68 (174)
+  rCtx.fillStyle = 'rgb(92,92,92)';
   rCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = 'rgb(174,174,174)';
   rCtx.fillRect(size * 0.37, 0, size * 0.26, size);
 
-  // Metalness base: bare steel ~0.88 (224), matte black wrap ~0.38 (97)
-  mCtx.fillStyle = 'rgb(224,224,224)';
+  // Metalness base: metallic team paint ~0.72 (184), matte black wrap ~0.34 (87)
+  // (scratches & chipped edges expose raw bare steel at metalness 0.98!)
+  mCtx.fillStyle = 'rgb(184,184,184)';
   mCtx.fillRect(0, 0, size, size);
-  mCtx.fillStyle = 'rgb(98,98,98)';
+  mCtx.fillStyle = 'rgb(87,87,87)';
   mCtx.fillRect(size * 0.37, 0, size * 0.26, size);
 
   // Height base neutral
