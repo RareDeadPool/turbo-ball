@@ -1,5 +1,5 @@
 /**
- * Compact arcade scoreboard, telemetry pill & boost gauge HUD.
+ * Compact arcade scoreboard, telemetry pill (with vehicle/dodge state) & boost gauge HUD.
  * Decoupled from Three.js and Rapier; receives plain data snapshots.
  */
 export class HUD {
@@ -42,11 +42,12 @@ export class HUD {
     this._drawsValue = this._addMetric(list, 'Draws');
     this._cameraValue = this._addMetric(list, 'Camera');
     this._speedValue = this._addMetric(list, 'Speed');
-    this._surfaceValue = this._addMetric(list, 'Surface');
+    this._stateValue = this._addMetric(list, 'State');
+    this._dodgeValue = this._addMetric(list, 'Flip');
 
     const hint = document.createElement('div');
     hint.className = 'hud-hint';
-    hint.textContent = 'WASD drive · Shift boost · E jump · Q/Z roll · Space drift · C cam · V ball cam · P quality · M audio · B kick · R reset';
+    hint.textContent = 'WASD drive · Shift boost · Space x2 front flip · Ctrl/X drift · Q/Z roll · C cam · V ball cam · P qual · M mute · B kick · R reset';
 
     diag.append(this.statusEl, list, hint);
 
@@ -57,7 +58,7 @@ export class HUD {
     boostLabel.textContent = 'BOOST';
     this._boostValue = document.createElement('div');
     this._boostValue.className = 'boost-value';
-    this._boostValue.textContent = '45';
+    this._boostValue.textContent = '50';
     const barTrack = document.createElement('div');
     barTrack.className = 'boost-track';
     this._boostFill = document.createElement('div');
@@ -73,7 +74,7 @@ export class HUD {
     this.statusEl.textContent = text;
   }
 
-  update({ fps, scores, boost, carSpeed, grounded, cameraMode, qualityLabel, drawCalls }) {
+  update({ fps, scores, boost, carSpeed, carState, dodgeReady, cameraMode, qualityLabel, drawCalls }) {
     this._fpsValue.textContent = fps.toFixed(0);
     if (scores) {
       this._blueScoreEl.textContent = String(scores.blue);
@@ -83,7 +84,10 @@ export class HUD {
     this._boostValue.textContent = String(clampedBoost);
     this._boostFill.style.width = `${clampedBoost}%`;
     this._speedValue.textContent = `${(carSpeed * 3.6).toFixed(0)} km/h`;
-    this._surfaceValue.textContent = grounded ? 'Grounded' : 'Airborne';
+    if (carState) {
+      this._stateValue.textContent = carState.charAt(0).toUpperCase() + carState.slice(1);
+    }
+    this._dodgeValue.textContent = dodgeReady ? 'Ready' : 'Used';
     if (cameraMode) this._cameraValue.textContent = cameraMode;
     if (qualityLabel) this._qualityValue.textContent = qualityLabel;
     if (Number.isFinite(drawCalls)) this._drawsValue.textContent = String(drawCalls);

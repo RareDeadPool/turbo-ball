@@ -1,4 +1,4 @@
-# Development Guide — TurboBall (`v0.4.0`)
+# Development Guide — TurboBall (`v0.5.0`)
 
 ## Commands
 
@@ -9,21 +9,22 @@ npm run build    # Production bundle into dist/
 npm run preview  # Serve built bundle locally
 ```
 
-## Runtime Shortcuts
+## External Dodge Challenger GT Asset
 
-- `WASD` / Arrows: drive, steer, air pitch/yaw
-- `Shift`: boost · `E`: jump · `Q`/`Z`: air roll · `Space`: drift
-- `C`: camera mode (`Chase` / `Overview` / `Orbit`) · `V`: `Ball Cam` / `Car Cam`
-- `P`: cycle quality preset (`Low` / `Medium` / `High`) · `M`: toggle audio mute
-- `B`: test-kick ball · `G`: goal burst · `R`: reset kickoff
+Place a `.glb` model at `public/assets/models/dodge_challenger_gt.glb`.
+`src/vehicles/VehicleAssetLoader.js` probes the URL with `HEAD`, rejects missing/HTML SPA fallback responses cleanly, normalizes scale to `4.45 m` length (`+Z` forward), grounds wheels, locates separate wheel meshes for suspension/steering/spin pivots, upgrades PBR clearcoat/glass materials while preserving original textures, and clones team paint variants (`#126be0` Blue / `#dc2e1e` Torch Red).
+
+## Key Physics Tuning (`src/physics/PhysicsConfig.js`)
+
+- `dodgeWindow`: `1.2 s`
+- `forwardDodgeImpulse`: `19.5`
+- `frontFlipTorque`: `12.8 rad/s`
+- `flipDuration`: `0.62 s`
+- `airControlStrength`: `1.0`
+- `flipRecoveryStrength`: `7.5`
+- `landingRecovery`: `0.12 s`
+- `flipCooldown`: `0.1 s`
 
 ## Dev Inspection
 
-In dev mode (`import.meta.env.DEV`), `window.__TURBOBALL__.getDebugState()` returns FPS, active `quality` preset, `drawCalls`, `bodyCount`, `colliderCount`, `arenaTriangles`, `cameraMode`, `ballCam`, `match`, `ball`, and `playerCar` (including `lateralSlip`, live 4-wheel `wheels` compressions, `grounded`, and `surfaceNormal`).
-
-## Engineering Notes
-
-- Keep `src/physics/` and `src/vehicles/CarController.js` free of `three` and DOM imports.
-- Colour maps use `THREE.SRGBColorSpace`; normal & roughness maps use `THREE.NoColorSpace`.
-- `CarModel` caches shared geometries/materials across Blue and Orange cars; call `disposeSharedCarAssets()` only on full teardown (already wired in `Game.dispose()`).
-- Three.js `0.188` requires `THREE.PCFShadowMap` (`PCFSoftShadowMap` was removed).
+In dev mode (`import.meta.env.DEV`), `window.__TURBOBALL__.getDebugState()` exposes `playerCar.assetSource`, `hasAnimatedWheels`, `state` (`grounded`/`jumping`/`airborne`/`dodging`/`recovering`/`landing`), `dodgeAvailable`, `flipCount`, `wheels`, `lateralSlip`, `ball`, `match`, `quality`, `drawCalls`, and `fps`.

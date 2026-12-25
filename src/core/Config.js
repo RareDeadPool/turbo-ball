@@ -32,7 +32,16 @@ export const CONFIG = Object.freeze({
   app: Object.freeze({
     title: 'TurboBall — Metro Dome',
     containerId: 'app',
-    version: '0.4.0',
+    version: '0.5.0',
+  }),
+
+  vehicleAssets: Object.freeze({
+    playerModelUrl: '/assets/models/dodge_challenger_gt.glb',
+    targetLength: PHYSICS_CONFIG.vehicle.length,
+    playerPaint: '#126be0',
+    playerAccent: '#4eb2ff',
+    opponentPaint: '#dc2e1e', // Torch-red widebody Challenger match to user's reference photos!
+    opponentAccent: '#ff9624',
   }),
 
   renderer: Object.freeze({
@@ -114,8 +123,9 @@ export const CONFIG = Object.freeze({
       steerLeft: Object.freeze(['KeyA', 'ArrowLeft']),
       steerRight: Object.freeze(['KeyD', 'ArrowRight']),
       boost: Object.freeze(['ShiftLeft', 'ShiftRight']),
-      handbrake: Object.freeze(['Space']),
-      jump: Object.freeze(['KeyE']),
+      // First Space jumps; distinct second Space within dodgeWindow triggers front flip!
+      jump: Object.freeze(['Space']),
+      handbrake: Object.freeze(['ControlLeft', 'ControlRight', 'KeyX']),
       airRollLeft: Object.freeze(['KeyQ']),
       airRollRight: Object.freeze(['KeyZ']),
       resetMatch: Object.freeze(['KeyR']),

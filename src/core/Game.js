@@ -11,6 +11,9 @@ import { Camera } from '../scene/Camera.js';
 import { GameCamera } from '../scene/GameCamera.js';
 import { GoalEffects } from '../effects/GoalEffects.js';
 import { ParticleSystem } from '../effects/ParticleSystem.js';
+import { SoftSmokeSystem } from '../effects/SoftSmokeSystem.js';
+import { SkidMarkSystem } from '../effects/SkidMarkSystem.js';
+import { RibbonTrail } from '../effects/RibbonTrail.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import {
   buildArenaGeometry,
@@ -30,9 +33,10 @@ import { HUD } from '../ui/HUD.js';
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
 
 /**
- * Central TurboBall application orchestrator.
- * Owns subsystem initialization, post-processing quality presets, the single shared Rapier
- * PhysicsWorld, fixed-timestep vehicle/ball/match updates, particles, audio, cameras, and disposal.
+ * Central TurboBall application orchestrator (v0.5.0).
+ * Integrates GLTF Dodge Challenger GT adapter (with procedural widebody Challenger fallback),
+ * double-Space front-flip physics state machine, soft tyre smoke, skid marks, exhaust plumes,
+ * dynamic car & ball ribbon trails, impact feedback, camera shake/FOV, and audio hooks.
  */
 export class Game {
   constructor(container) {
@@ -56,6 +60,10 @@ export class Game {
     this.lighting = null;
     this.goalEffects = null;
     this.particles = null;
+    this.smoke = null;
+    this.skids = null;
+    this.ballTrail = null;
+    this.carTrail = null;
     this.audio = null;
     this.physics = null;
     this.ball = null;
@@ -73,7 +81,14 @@ export class Game {
     this._cameraMode = CONFIG.camera.initialMode;
     this._lastGoalEnd = -1;
     this._prevBallSpeed = 0;
+    this._statusBannerTimer = 0;
+    this._skidEmitTimer = 0;
+    this._smokeEmitTimer = 0;
+    this._powerShotActive = false;
+
     this._rearVec = new THREE.Vector3();
+    this._fwdVec = new THREE.Vector3();
+    this._tmpVec = new THREE.Vector3();
 
     this._fpsFrameAccumulator = 0;
     this._fpsTimeAccumulator = 0;
@@ -84,12 +99,8 @@ export class Game {
   }
 
   async init() {
-    if (this.disposed) {
-      throw new Error('Cannot initialize a disposed Game instance.');
-    }
-    if (this.initialized) {
-      return;
-    }
+    if (this.disposed) throw new Error('Cannot initialize a disposed Game instance.');
+    if (this.initialized) return;
 
     try {
       this.input = new InputManager({ bindings: CONFIG.input.bindings });
@@ -127,7 +138,6 @@ export class Game {
       this._goalSensorSpecs = getGoalSensorSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.ball.radius);
       this._boostPadSpecs = getBoostPadSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.boostPads);
 
-      // Stadium builds before Lighting so floodlightAnchors are available.
       this.stadium = new Stadium(
         { ...CONFIG.stadium, quality: { ...CONFIG.stadium.quality, anisotropy: this.quality.anisotropy } },
         this._arenaData,
@@ -146,6 +156,30 @@ export class Game {
 
       this.particles = new ParticleSystem();
       this.sceneManager.add(this.particles.group, 'gameplay');
+
+      this.smoke = new SoftSmokeSystem();
+      this.sceneManager.add(this.smoke.group, 'gameplay');
+
+      this.skids = new SkidMarkSystem();
+      this.sceneManager.add(this.skids.group, 'gameplay');
+
+      this.ballTrail = new RibbonTrail({
+        maxPoints: 24,
+        baseWidth: 2.35,
+        color: '#ffb238',
+        maxOpacity: 0.48,
+        name: 'ball-speed-trail',
+      });
+      this.sceneManager.add(this.ballTrail.mesh, 'gameplay');
+
+      this.carTrail = new RibbonTrail({
+        maxPoints: 18,
+        baseWidth: 1.05,
+        color: '#4eb2ff',
+        maxOpacity: 0.42,
+        name: 'car-boost-trail',
+      });
+      this.sceneManager.add(this.carTrail.mesh, 'gameplay');
 
       this.hud.setStatus('Initializing Rapier physics...');
       this.physics = new PhysicsWorld(PHYSICS_CONFIG);
@@ -167,20 +201,26 @@ export class Game {
       });
       this.sceneManager.add(this.ball.mesh, 'gameplay');
 
-      this.playerCar = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
+      // Attempts GLTF load from public/assets/models/dodge_challenger_gt.glb first,
+      // seamlessly falling back to the reference-matched Challenger widebody model.
+      this.playerCar = await Car.create(this.physics, PHYSICS_CONFIG.vehicle, {
         id: 'car-blue',
         team: 'blue',
-        color: '#1378e8',
-        accentColor: '#4eb2ff',
+        gltfUrl: CONFIG.vehicleAssets.playerModelUrl,
+        targetLength: CONFIG.vehicleAssets.targetLength,
+        color: CONFIG.vehicleAssets.playerPaint,
+        accentColor: CONFIG.vehicleAssets.playerAccent,
         spawn: PHYSICS_CONFIG.spawns.teamA,
       });
       this.sceneManager.add(this.playerCar.mesh, 'gameplay');
 
-      this.opponentCar = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
+      this.opponentCar = await Car.create(this.physics, PHYSICS_CONFIG.vehicle, {
         id: 'car-orange',
         team: 'orange',
-        color: '#e86514',
-        accentColor: '#ffa247',
+        gltfUrl: CONFIG.vehicleAssets.playerModelUrl,
+        targetLength: CONFIG.vehicleAssets.targetLength,
+        color: CONFIG.vehicleAssets.opponentPaint,
+        accentColor: CONFIG.vehicleAssets.opponentAccent,
         spawn: PHYSICS_CONFIG.spawns.teamB,
       });
       this.sceneManager.add(this.opponentCar.mesh, 'gameplay');
@@ -235,7 +275,7 @@ export class Game {
   }
 
   stop() {
-    if (this.loop) this.loop.stop();
+    this.loop?.stop();
   }
 
   resetMatch() {
@@ -246,8 +286,7 @@ export class Game {
 
   cycleQuality() {
     const idx = QUALITY_ORDER.indexOf(this.quality.id);
-    const nextId = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length];
-    this.quality = getQualityPreset(nextId);
+    this.quality = getQualityPreset(QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length]);
     this.renderer?.setQuality(this.quality);
     if (this.lighting?.sunLight) {
       this.lighting.sunLight.shadow.mapSize.setScalar(this.quality.shadowMapSize);
@@ -304,12 +343,13 @@ export class Game {
     const targetEnd = end === 1 || end === -1 ? end : (this._lastGoalEnd *= -1);
     this._lastGoalEnd = targetEnd;
     this.goalEffects.trigger(targetEnd);
+    this.chaseCamera?.addShake(0.95);
     const zGoal = targetEnd * (PHYSICS_CONFIG.arena.length * 0.5);
     this.particles?.burst(
       { x: 0, y: 4.5, z: zGoal - targetEnd * 1.2 },
       {
-        count: Math.round(46 * this.quality.particleScale),
-        speed: 18,
+        count: Math.round(52 * this.quality.particleScale),
+        speed: 20,
         color: targetEnd > 0 ? '#ffa247' : '#4eb2ff',
         life: 0.95,
         startScale: 1.1,
@@ -339,6 +379,11 @@ export class Game {
         speed: this.ball.currState.speed,
       },
       playerCar: {
+        assetSource: this.playerCar.assetSource,
+        hasAnimatedWheels: this.playerCar.hasAnimatedWheels,
+        state: this.playerController?.state ?? 'grounded',
+        dodgeAvailable: this.playerController?.dodgeAvailable ?? true,
+        flipCount: this.playerController?.lastFlipCount ?? 0,
         position: { ...this.playerCar.currState.position },
         speed: this.playerCar.currState.speed,
         boost: Math.round(this.playerCar.boost),
@@ -368,6 +413,10 @@ export class Game {
     disposeSharedCarAssets();
     this.ball?.dispose(); this.ball = null;
     this.particles?.dispose(); this.particles = null;
+    this.smoke?.dispose(); this.smoke = null;
+    this.skids?.dispose(); this.skids = null;
+    this.ballTrail?.dispose(); this.ballTrail = null;
+    this.carTrail?.dispose(); this.carTrail = null;
     this.goalEffects?.dispose(); this.goalEffects = null;
     this.stadium?.dispose(); this.stadium = null;
     this.lighting?.dispose(); this.lighting = null;
@@ -381,10 +430,18 @@ export class Game {
     this.hud?.dispose(); this.hud = null;
   }
 
+  _setTemporaryBanner(text, seconds = 1.4) {
+    this.hud?.setStatus(text);
+    this._statusBannerTimer = seconds;
+  }
+
   _handleGoalScored(event) {
     this.triggerGoalEffect(event.end);
     this.stadium?.updateScoreboard(event.scores.blue, event.scores.orange);
-    this.hud?.setStatus(event.scoringTeam === 'blue' ? 'GOAL — BLUE SCORES!' : 'GOAL — ORANGE SCORES!');
+    this._setTemporaryBanner(
+      event.scoringTeam === 'blue' ? 'GOAL — BLUE SCORES!' : 'GOAL — ORANGE SCORES!',
+      CONFIG.match.goalResetDelay,
+    );
     this._pushHudUpdate();
   }
 
@@ -401,17 +458,61 @@ export class Game {
       this.audio?.playBoostPickup(pad.type === 'large');
       this.particles?.burst(
         { x: pad.position.x, y: 0.7, z: pad.position.z },
-        { count: 12, speed: 6, color: '#ffc94d', life: 0.35, startScale: 0.5, gravity: 2 },
+        { count: 14, speed: 7, color: '#ffc94d', life: 0.35, startScale: 0.5, gravity: 2 },
       );
     }
     return consumed;
+  }
+
+  _handlePhysicsContact({ entity1, entity2 }) {
+    if (!entity1 || !entity2) return;
+    const isBallCar =
+      (entity1.type === 'ball' && entity2.type === 'vehicle') ||
+      (entity2.type === 'ball' && entity1.type === 'vehicle');
+    if (!isBallCar) return;
+
+    const carId = entity1.type === 'vehicle' ? entity1.id : entity2.id;
+    const isPlayerHit = carId === this.playerCar?.id;
+    const isDodgeHit = Boolean(isPlayerHit && this.playerController?.isDodgeHitActive);
+
+    const ballSpeed = this.ball?.currState.speed ?? 0;
+    const strength = Math.min(1.0, Math.max(0.25, ballSpeed / 30));
+
+    this.ball?.triggerImpactFlash(isDodgeHit ? 1.4 : strength);
+    this.chaseCamera?.addShake(isDodgeHit ? 0.8 : strength * 0.4);
+    this.audio?.playImpact(isDodgeHit ? 1.0 : strength);
+
+    if (this.ball) {
+      this.particles?.burst(this.ball.currState.position, {
+        count: Math.round((isDodgeHit ? 28 : 12) * this.quality.particleScale),
+        speed: isDodgeHit ? 18 : 9 + strength * 6,
+        color: isDodgeHit ? '#4eb2ff' : '#ffe08a',
+        life: isDodgeHit ? 0.45 : 0.32,
+        startScale: isDodgeHit ? 0.72 : 0.45,
+        gravity: -5,
+      });
+    }
+
+    if (isDodgeHit) {
+      this._powerShotActive = true;
+      this.ballTrail?.setColor('#4eb2ff');
+      this._setTemporaryBanner('POWER SHOT! (FLIP HIT)', 1.25);
+    } else if (this._powerShotActive) {
+      this._powerShotActive = false;
+      this.ballTrail?.setColor('#ffb238');
+    }
   }
 
   _resetEntitiesToKickoff() {
     this.ball?.reset(PHYSICS_CONFIG.spawns.ball);
     this.playerCar?.reset(PHYSICS_CONFIG.spawns.teamA, true);
     this.opponentCar?.reset(PHYSICS_CONFIG.spawns.teamB, true);
+    this.playerController?.reset();
+    this.ballTrail?.clear();
+    this.carTrail?.clear();
+    this.skids?.clear();
     this._prevBallSpeed = 0;
+    this._powerShotActive = false;
     this.chaseCamera?.reset();
     this.hud?.setStatus('Metro Dome Live');
   }
@@ -430,41 +531,70 @@ export class Game {
     this.playerCar.captureCurrState();
     this.opponentCar.captureCurrState();
 
-    // Detect sharp ball velocity changes for impact flash, sparks & audio thump
+    if (this.playerCar.justJumped) {
+      this.audio?.playJump();
+      this.smoke?.emit({
+        x: this.playerCar.currState.position.x,
+        y: Math.max(0.25, this.playerCar.currState.position.y - 0.35),
+        z: this.playerCar.currState.position.z,
+        startSize: 1.4, endSize: 3.6, life: 0.45, maxAlpha: 0.32, color: '#cbd2d9',
+      });
+    }
+
+    if (this.playerCar.justFlipped) {
+      this.chaseCamera?.addShake(0.32);
+      this.audio?.playJump();
+      this.particles?.burst(this.playerCar.currState.position, {
+        count: Math.round(14 * this.quality.particleScale),
+        speed: 8,
+        color: '#4eb2ff',
+        life: 0.32,
+        startScale: 0.55,
+        gravity: 0,
+      });
+    }
+
+    if (this.playerCar.justLanded && this.playerCar.landingSpeed > 3.0) {
+      this.audio?.playImpact(Math.min(0.6, this.playerCar.landingSpeed / 22));
+      this.chaseCamera?.addShake(Math.min(0.38, this.playerCar.landingSpeed * 0.025));
+      for (const c of this.playerCar.wheelContacts) {
+        if (c) {
+          this.smoke?.emit({
+            x: c.x, y: c.y + 0.15, z: c.z,
+            vx: (Math.random() - 0.5) * 3, vy: 1.1, vz: (Math.random() - 0.5) * 3,
+            startSize: 1.1, endSize: 3.4, life: 0.55, maxAlpha: 0.36, color: '#cfd4da',
+          });
+        }
+      }
+    }
+
+    // Detect sharp non-car ball wall/floor impacts
     const ballSpeed = this.ball.currState.speed;
-    if (Math.abs(ballSpeed - this._prevBallSpeed) > 6.5) {
+    if (Math.abs(ballSpeed - this._prevBallSpeed) > 7.5) {
       const strength = Math.min(1, Math.abs(ballSpeed - this._prevBallSpeed) / 28);
       this.ball.triggerImpactFlash(strength);
-      this.audio?.playImpact(strength);
+      this.audio?.playImpact(strength * 0.85);
+      this.chaseCamera?.addShake(strength * 0.22);
       this.particles?.burst(this.ball.currState.position, {
-        count: Math.round(10 * this.quality.particleScale),
-        speed: 7 + strength * 8,
+        count: Math.round(8 * this.quality.particleScale),
+        speed: 6 + strength * 6,
         color: '#ffe08a',
-        life: 0.32,
-        startScale: 0.45,
+        life: 0.3,
+        startScale: 0.42,
         gravity: -4,
       });
     }
     this._prevBallSpeed = ballSpeed;
 
-    // Landing feedback
-    if (this.playerCar.justLanded && this.playerCar.landingSpeed > 3.5) {
-      this.audio?.playImpact(Math.min(0.6, this.playerCar.landingSpeed / 22));
-      this.particles?.burst(this.playerCar.currState.position, {
-        count: Math.round(8 * this.quality.particleScale),
-        speed: 5,
-        color: '#cbd2d9',
-        life: 0.38,
-        startScale: 0.6,
-        gravity: 1,
-      });
-    }
-
-    this.match.processSensorEvents();
+    this.match.processSensorEvents((contact) => this._handlePhysicsContact(contact));
     this.match.fixedUpdate(fixedDt);
   }
 
   _update(dt) {
+    // Queue distinct non-repeat Space presses right before clearing edge states.
+    if (this.input.wasActionJustPressed('jump')) {
+      this.playerController?.queueJumpPress();
+    }
     if (this.input.wasActionJustPressed('resetMatch')) this.resetMatch();
     if (this.input.wasActionJustPressed('toggleCamera')) this.cycleCameraMode();
     if (this.input.wasActionJustPressed('toggleBallCam')) this.toggleBallCam();
@@ -472,79 +602,136 @@ export class Game {
     if (this.input.wasActionJustPressed('cycleQuality')) this.cycleQuality();
     if (this.input.wasActionJustPressed('toggleMute')) {
       const muted = this.audio?.toggleMute();
-      this.hud?.setStatus(muted ? 'Audio Muted (M)' : 'Metro Dome Live');
-    }
-    if (this.input.wasActionJustPressed('jump') && this.playerCar?.grounded) {
-      this.audio?.playJump();
+      this._setTemporaryBanner(muted ? 'Audio Muted (M)' : 'Metro Dome Live', 1.4);
     }
     if (this.input.wasActionJustPressed('kickBallTest')) {
       this.ball?.applyTestKick({ x: 0, y: 7, z: -32 });
       this.audio?.playImpact(0.85);
+      this.chaseCamera?.addShake(0.28);
     }
     this.input.clearTransitions();
 
-    // Event-driven particles (only when actually boosting, drifting, or ball is supersonic)
-    if (this.playerCar?.isBoosting && Math.random() < this.quality.particleScale) {
-      this._rearVec.set(0, 0.05, -2.35).applyQuaternion(this.playerCar.mesh.quaternion).add(this.playerCar.mesh.position);
-      this.particles?.emit({
-        x: this._rearVec.x + (Math.random() - 0.5) * 0.6,
-        y: this._rearVec.y + (Math.random() - 0.5) * 0.2,
-        z: this._rearVec.z + (Math.random() - 0.5) * 0.6,
-        vx: (Math.random() - 0.5) * 3,
-        vy: Math.random() * 1.5,
-        vz: (Math.random() - 0.5) * 3,
-        color: Math.random() > 0.4 ? '#ff9d24' : '#ffe899',
-        life: 0.24,
-        startScale: 0.55,
-        endScale: 0.05,
-      });
+    if (this._statusBannerTimer > 0) {
+      this._statusBannerTimer -= dt;
+      if (this._statusBannerTimer <= 0 && !this.match?.goalLocked) {
+        this.hud?.setStatus('Metro Dome Live');
+      }
     }
-    if (this.playerCar?.grounded && this.playerCar.lateralSlip > 6 && Math.random() < 0.6 * this.quality.particleScale) {
-      this._rearVec.set((Math.random() - 0.5) * 1.6, -0.35, -1.25).applyQuaternion(this.playerCar.mesh.quaternion).add(this.playerCar.mesh.position);
-      this.particles?.emit({
-        x: this._rearVec.x,
-        y: Math.max(0.15, this._rearVec.y),
-        z: this._rearVec.z,
-        vx: (Math.random() - 0.5) * 2,
-        vy: 0.8 + Math.random() * 1.2,
-        vz: (Math.random() - 0.5) * 2,
-        color: '#d4d8dd',
-        life: 0.42,
-        startScale: 0.55,
-        endScale: 1.15,
-      });
+
+    // Soft rear-wheel tyre smoke & skid marks driven strictly by actual drift slip & wheel contacts.
+    const car = this.playerCar;
+    if (car && car.grounded) {
+      const slip = car.lateralSlip;
+      const drifting = slip > 3.6 || (car.isHandbraking && car.currState.speed > 4.5);
+      if (drifting) {
+        this._smokeEmitTimer += dt;
+        this._skidEmitTimer += dt;
+        const smokeInterval = slip > 10 ? 0.025 : 0.048;
+        if (this._smokeEmitTimer >= smokeInterval) {
+          this._smokeEmitTimer = 0;
+          // Emit mainly from rear wheels (indices 2, 3) plus light front on hard slip
+          const startIdx = slip > 12 ? 0 : 2;
+          for (let i = startIdx; i < 4; i++) {
+            const c = car.wheelContacts[i];
+            if (!c) continue;
+            this.smoke?.emit({
+              x: c.x + (Math.random() - 0.5) * 0.25,
+              y: c.y + 0.16,
+              z: c.z + (Math.random() - 0.5) * 0.25,
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: 0.7 + Math.random() * 0.6,
+              vz: (Math.random() - 0.5) * 1.4,
+              startSize: 0.95,
+              endSize: 3.4 + Math.min(1.6, slip * 0.08),
+              life: 0.75 + Math.random() * 0.35,
+              maxAlpha: Math.min(0.46, 0.2 + slip * 0.015),
+              color: Math.random() > 0.4 ? '#d4d8dd' : '#aeb5bc',
+            });
+          }
+        }
+        if (this._skidEmitTimer >= 0.032) {
+          this._skidEmitTimer = 0;
+          this._fwdVec.set(0, 0, 1).applyQuaternion(car.mesh.quaternion);
+          for (let i = 2; i < 4; i++) {
+            if (car.wheelContacts[i]) this.skids?.stamp(car.wheelContacts[i], this._fwdVec);
+          }
+        }
+      }
     }
-    if (this.ball && this.ball.currState.speed > 18 && Math.random() < 0.65 * this.quality.particleScale) {
-      this.particles?.emit({
-        x: this.ball.mesh.position.x + (Math.random() - 0.5) * 1.2,
-        y: this.ball.mesh.position.y + (Math.random() - 0.5) * 1.2,
-        z: this.ball.mesh.position.z + (Math.random() - 0.5) * 1.2,
-        color: '#ffd27a',
-        life: 0.28,
-        startScale: 0.55,
-        endScale: 0.02,
+
+    // Boost exhaust ember particles at actual Dodge nozzle coordinates.
+    if (car?.isBoosting && Math.random() < this.quality.particleScale) {
+      for (const ep of car.exhaustPositions) {
+        this._rearVec.copy(ep).applyQuaternion(car.mesh.quaternion).add(car.mesh.position);
+        this.particles?.emit({
+          x: this._rearVec.x + (Math.random() - 0.5) * 0.16,
+          y: this._rearVec.y + (Math.random() - 0.5) * 0.1,
+          z: this._rearVec.z + (Math.random() - 0.5) * 0.16,
+          vx: (Math.random() - 0.5) * 2.2,
+          vy: (Math.random() - 0.5) * 1.2,
+          vz: (Math.random() - 0.5) * 2.2,
+          color: Math.random() > 0.35 ? '#ff9d24' : '#ffe899',
+          life: 0.22,
+          startScale: 0.45,
+          endScale: 0.04,
+        });
+      }
+    }
+
+    // Velocity-responsive ribbon trails for both ball and car.
+    const camPos = this.camera.getCamera().position;
+    if (this.ball && this.ballTrail) {
+      const bSpeed = this.ball.currState.speed;
+      const trailActive = bSpeed > 11.5;
+      const ratio = Math.min(1, Math.max(0, (bSpeed - 11.5) / 28));
+      this.ballTrail.update(this.ball.mesh.position, camPos, {
+        active: trailActive,
+        widthScale: 0.65 + ratio * 0.65,
+        opacityScale: 0.25 + ratio * 0.75,
+      });
+      if (bSpeed < 8 && this._powerShotActive) {
+        this._powerShotActive = false;
+        this.ballTrail.setColor('#ffb238');
+      }
+    }
+    if (car && this.carTrail) {
+      const cSpeed = car.currState.speed;
+      const carActive = car.isBoosting || this.playerController?.state === 'dodging' || cSpeed > 27;
+      this._tmpVec.set(0, 0.05, -2.3).applyQuaternion(car.mesh.quaternion).add(car.mesh.position);
+      this.carTrail.update(this._tmpVec, camPos, {
+        active: carActive,
+        widthScale: car.isBoosting ? 1.15 : 0.85,
+        opacityScale: car.isBoosting ? 0.95 : 0.5,
       });
     }
 
     this.audio?.updateVehicle({
-      speed: this.playerCar?.currState.speed ?? 0,
-      isBoosting: this.playerCar?.isBoosting ?? false,
-      lateralSlip: this.playerCar?.lateralSlip ?? 0,
-      grounded: this.playerCar?.grounded ?? false,
+      speed: car?.currState.speed ?? 0,
+      isBoosting: car?.isBoosting ?? false,
+      lateralSlip: car?.lateralSlip ?? 0,
+      grounded: car?.grounded ?? false,
     });
 
     this.stadium.update(dt);
     this.lighting.update(dt);
     this.goalEffects.update(dt);
     this.particles.update(dt);
+    this.smoke.update(dt);
+    this.skids.update(dt);
 
-    if (this._cameraMode === 'chase' && this.chaseCamera) {
+    if (this._cameraMode === 'chase' && this.chaseCamera && car) {
       this.chaseCamera.update(
         dt,
-        this.playerCar.mesh.position,
-        this.playerCar.mesh.quaternion,
+        car.mesh.position,
+        car.mesh.quaternion,
         this.ball.mesh.position,
         PHYSICS_CONFIG.arena,
+        {
+          speed: car.currState.speed,
+          isBoosting: car.isBoosting,
+          isFlipping: this.playerController?.state === 'dodging' || this.playerController?.state === 'recovering',
+          velocity: car.currState.linearVelocity,
+        },
       );
     } else {
       this.camera.update(dt);
@@ -583,7 +770,8 @@ export class Game {
       scores: this.match.scores,
       boost: this.playerCar.boost,
       carSpeed: this.playerCar.currState.speed,
-      grounded: this.playerCar.grounded,
+      carState: this.playerController?.state ?? 'grounded',
+      dodgeReady: Boolean(this.playerController?.dodgeAvailable),
       qualityLabel: this.quality.label,
       drawCalls: this.renderer?.instance.info.render.calls ?? 0,
       cameraMode:

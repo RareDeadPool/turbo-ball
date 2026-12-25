@@ -66,7 +66,7 @@ export class Match {
     return count;
   }
 
-  processSensorEvents() {
+  processSensorEvents(onContact = null) {
     this.physics.drainSensorEvents(({ sensor, entity, started }) => {
       if (!sensor) return;
 
@@ -109,7 +109,7 @@ export class Match {
           };
         }
       }
-    });
+    }, onContact);
   }
 
   fixedUpdate(fixedDt) {

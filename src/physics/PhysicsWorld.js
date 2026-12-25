@@ -278,9 +278,9 @@ export class PhysicsWorld {
 
   /**
    * Drains non-blocking collision/sensor events generated during the last step().
-   * Calls callback({ sensor, entity, started, handle1, handle2 }) for sensor overlaps.
+   * Invokes onSensorEvent for goal/boost sensors and optional onContact for dynamic impacts.
    */
-  drainSensorEvents(onSensorEvent) {
+  drainSensorEvents(onSensorEvent, onContact = null) {
     if (!this.eventQueue) return;
 
     this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
@@ -303,6 +303,12 @@ export class PhysicsWorld {
           sensorHandle: handle2,
           otherHandle: handle1,
         });
+      } else if (onContact && started) {
+        const e1 = this.entityMetadata.get(handle1) ?? null;
+        const e2 = this.entityMetadata.get(handle2) ?? null;
+        if (e1 || e2) {
+          onContact({ entity1: e1, entity2: e2, handle1, handle2 });
+        }
       }
     });
   }
