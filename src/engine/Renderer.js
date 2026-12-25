@@ -29,8 +29,7 @@ export class Renderer {
     this.instance.setClearColor(config.clearColor, 1);
 
     this.instance.shadowMap.enabled = quality.shadowsEnabled;
-    // Three.js 0.188 uses PCFShadowMap (PCFSoftShadowMap was removed).
-    this.instance.shadowMap.type = THREE.PCFShadowMap;
+    this.instance.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.instance.domElement.className = 'turboball-canvas';
     this.container.appendChild(this.instance.domElement);

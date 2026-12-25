@@ -50,7 +50,7 @@ export const CONFIG = Object.freeze({
     defaultQuality: 'high', // 'low' | 'medium' | 'high'
     maxPixelRatio: 2,
     shadowsEnabled: true,
-    toneMappingExposure: 1.12,
+    toneMappingExposure: 1.06,
     clearColor: ARENA_COLORS.skyHorizon,
   }),
 
@@ -94,16 +94,17 @@ export const CONFIG = Object.freeze({
     arena: PHYSICS_CONFIG.arena,
     colors: ARENA_COLORS,
     lighting: Object.freeze({
-      hemisphereSky: '#c7e0f7',
-      hemisphereGround: '#524736',
-      hemisphereIntensity: 1.05,
-      sunColor: '#ffe3bc',
-      sunIntensity: 2.45,
+      // Low moody hemisphere ambient so normal/roughness maps carve deep shadow contrast
+      hemisphereSky: '#6b88a3',
+      hemisphereGround: '#1e1b14',
+      hemisphereIntensity: 0.34,
+      sunColor: '#ffdfb0',
+      sunIntensity: 3.15,
       sunPosition: Object.freeze({ x: 65, y: 80, z: -46 }),
-      rimColor: '#98c6f5',
-      rimIntensity: 0.85,
+      rimColor: '#7eb4f0',
+      rimIntensity: 1.35,
       rimPosition: Object.freeze({ x: -72, y: 42, z: 58 }),
-      floodIntensity: 0.55,
+      floodIntensity: 1.15,
       shadowMapSize: 2048,
     }),
     quality: Object.freeze({

@@ -13,9 +13,10 @@ function createContactShadowTexture() {
   canvas.height = S;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(S / 2, S / 2, 4, S / 2, S / 2, S / 2);
-  grad.addColorStop(0, 'rgba(8, 12, 16, 0.72)');
-  grad.addColorStop(0.55, 'rgba(8, 12, 16, 0.35)');
-  grad.addColorStop(1, 'rgba(8, 12, 16, 0)');
+  grad.addColorStop(0, 'rgba(3, 5, 7, 0.94)');
+  grad.addColorStop(0.45, 'rgba(4, 6, 8, 0.72)');
+  grad.addColorStop(0.75, 'rgba(6, 8, 10, 0.25)');
+  grad.addColorStop(1, 'rgba(6, 8, 10, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, S, S);
   return new THREE.CanvasTexture(canvas);
@@ -75,9 +76,9 @@ export class ArenaIndicators {
       return mesh;
     };
 
-    this.ballShadow = makeShadow(ballRadius * 2.5, ballRadius * 2.5, 0.72);
-    this.blueShadow = makeShadow(3.1, 5.4, 0.65);
-    this.orangeShadow = makeShadow(3.1, 5.4, 0.65);
+    this.ballShadow = makeShadow(ballRadius * 2.35, ballRadius * 2.35, 0.84);
+    this.blueShadow = makeShadow(2.55, 4.95, 0.88);
+    this.orangeShadow = makeShadow(2.55, 4.95, 0.88);
 
     // 3. Subtle floating team chevron above opponent (and subtle cyan pip above player)
     const chevGeo = new THREE.ConeGeometry(0.45, 0.72, 4);
@@ -124,8 +125,8 @@ export class ArenaIndicators {
       const q = car.mesh.quaternion;
       const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
       shadow.rotation.y = yaw;
-      shadow.scale.setScalar(Math.max(0.5, 1 - h / 18));
-      shadow.material.opacity = Math.max(0.08, 0.65 - h * 0.05);
+      shadow.scale.setScalar(Math.max(0.45, 1 - h / 16));
+      shadow.material.opacity = Math.max(0.1, 0.88 - h * 0.07);
       shadow.visible = p.y < 14;
 
       chev.position.set(p.x, p.y + 2.45 + Math.sin(elapsed * 4) * 0.08, p.z);

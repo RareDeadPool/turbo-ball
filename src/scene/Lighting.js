@@ -62,59 +62,61 @@ export class Lighting {
         return obj;
       };
 
-      // Sky gradient shell
+      // High-contrast moody stadium dome shell: dark upper ceiling rafters vs warm horizon slit
+      // so weathered steel car panels & roof arches catch crisp rolling light streaks!
       const skyShell = track(new THREE.Mesh(
         new THREE.SphereGeometry(28, 24, 16),
         new THREE.ShaderMaterial({
           side: THREE.BackSide,
           uniforms: {
-            uTop: { value: new THREE.Color(config.colors.skyZenith) },
-            uMid: { value: new THREE.Color(config.colors.skyHorizon) },
-            uBot: { value: new THREE.Color('#1d2c20') },
+            uTop: { value: new THREE.Color('#131820') },
+            uMid: { value: new THREE.Color('#6f5b44') },
+            uBot: { value: new THREE.Color('#10140f') },
           },
           vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
           fragmentShader: `uniform vec3 uTop,uMid,uBot; varying vec3 vD; void main(){
             float y = vD.y;
-            vec3 col = y >= 0.0 ? mix(uMid, uTop, pow(y, 0.55)) : mix(uMid, uBot, clamp(-y * 2.5, 0.0, 1.0));
-            gl_FragColor = vec4(col * 1.15, 1.0);
+            float band = exp(-abs(y - 0.08) * 5.2);
+            vec3 col = y >= 0.0 ? mix(uTop, uMid, band) : mix(uBot, uMid * 0.55, clamp(1.0 + y * 3.0, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
           }`,
         }),
       ));
       void skyShell;
 
-      // Blazing golden sun disc + soft bloom halo
+      // Blazing high-dynamic-range sun disc + warm halo
       const sunDir = new THREE.Vector3(l.sunPosition.x, l.sunPosition.y, l.sunPosition.z).normalize();
       const sunHalo = track(new THREE.Mesh(
-        new THREE.SphereGeometry(6.5, 12, 12),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffdca4').multiplyScalar(1.8) }),
+        new THREE.SphereGeometry(6.0, 12, 12),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd392').multiplyScalar(2.4) }),
       ));
       sunHalo.position.copy(sunDir).multiplyScalar(22);
 
       const sunCore = track(new THREE.Mesh(
-        new THREE.SphereGeometry(2.6, 12, 12),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(6.0) }),
+        new THREE.SphereGeometry(2.5, 12, 12),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff9ee').multiplyScalar(7.5) }),
       ));
       sunCore.position.copy(sunDir).multiplyScalar(21);
 
-      // Overhead glowing stadium light bars (create crisp rolling specular streaks on clearcoat paint!)
-      const barGeo = new THREE.BoxGeometry(1.2, 0.45, 22);
-      const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff5e0').multiplyScalar(3.5) });
-      for (const bx of [-10, 10]) {
+      // Sharp overhead stadium light panels against dark ceiling (crisp metallic specular streaks!)
+      const barGeo = new THREE.BoxGeometry(1.1, 0.4, 24);
+      const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff4df').multiplyScalar(5.8) });
+      for (const bx of [-10.5, 10.5]) {
         const bar = track(new THREE.Mesh(barGeo, barMat));
-        bar.position.set(bx, 11.5, 0);
+        bar.position.set(bx, 11.2, 0);
       }
 
-      // Team-colored Blue (+Z) and Orange (-Z) arena reflection bounce cards
-      const bounceGeo = new THREE.PlaneGeometry(24, 6);
-      const blueCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#1b8cff').multiplyScalar(1.35), side: THREE.DoubleSide })));
-      blueCard.position.set(0, 2.5, 20);
-      const orangeCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#f57a1f').multiplyScalar(1.35), side: THREE.DoubleSide })));
-      orangeCard.position.set(0, 2.5, -20);
+      // Subtle cool rim strip + dim team bounce cards for crisp warm/cool edge separation
+      const bounceGeo = new THREE.PlaneGeometry(24, 5.5);
+      const blueCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#1b78d6').multiplyScalar(1.45), side: THREE.DoubleSide })));
+      blueCard.position.set(0, 2.2, 20);
+      const orangeCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#d96818').multiplyScalar(1.35), side: THREE.DoubleSide })));
+      orangeCard.position.set(0, 2.2, -20);
 
-      // Glowing white horizon ring ribbon for sleek rim highlights on curved wheel arches & rims
+      // Razor-bright stadium catwalk ring ribbon
       const ring = track(new THREE.Mesh(
-        new THREE.TorusGeometry(20, 0.35, 6, 48),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f2ff').multiplyScalar(2.0) }),
+        new THREE.TorusGeometry(20, 0.24, 6, 48),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8e9ff').multiplyScalar(2.8) }),
       ));
       ring.rotation.x = Math.PI * 0.5;
       ring.position.y = 3.2;

@@ -9,9 +9,14 @@ import {
 import {
   createTurfDetailMaps,
   createCarbonHexPBR,
-  createConcretePBR,
   createBrushedMetalPBR,
 } from './PBRTextures.js';
+import {
+  createPittedConcretePBR,
+  createGalvanizedSteelPBR,
+  createCastIronPadPBR,
+  createScorchedRimTexture,
+} from '../graphics/TextureFactory.js';
 import { createMaterials, createBoxFactory, disposeTree } from './Materials.js';
 import { buildArenaShell } from './ArenaShell.js';
 import { buildArenaStructures } from './ArenaStructures.js';
@@ -39,8 +44,11 @@ export class Stadium {
     const aniso = config.quality?.anisotropy ?? 8;
     const turfDetail = createTurfDetailMaps(aniso);
     const carbonPBR = createCarbonHexPBR(aniso);
-    const concretePBR = createConcretePBR(Math.max(2, aniso * 0.5));
+    const concretePBR = createPittedConcretePBR(Math.max(4, aniso));
+    const steelPBR = createGalvanizedSteelPBR(aniso);
     const metalPBR = createBrushedMetalPBR(aniso);
+    const padPBR = createCastIronPadPBR(aniso);
+    const scorchMap = createScorchedRimTexture(Math.max(2, aniso * 0.5));
 
     this.textures = {
       pitch: createPitchTexture(config.arena, config.colors, aniso),
@@ -52,6 +60,13 @@ export class Stadium {
       concreteMap: concretePBR.map,
       concreteNormal: concretePBR.normalMap,
       concreteRoughness: concretePBR.roughnessMap,
+      steelMap: steelPBR.map,
+      steelNormal: steelPBR.normalMap,
+      steelRoughness: steelPBR.roughnessMap,
+      padMap: padPBR.map,
+      padNormal: padPBR.normalMap,
+      padRoughness: padPBR.roughnessMap,
+      scorchMap,
       metalNormal: metalPBR.normalMap,
       metalRoughness: metalPBR.roughnessMap,
       ledRibbon: createLedRibbonTexture(aniso),
@@ -84,7 +99,11 @@ export class Stadium {
     this.boostPads = new BoostPads(boostPadSpecs, this.materials);
     this.group.add(this.boostPads.group);
 
-    this.grass = new StadiumTurf(config.arena, this.shellGroup.getObjectByName('arena-turf-floor'));
+    this.grass = new StadiumTurf(
+      config.arena,
+      this.shellGroup.getObjectByName('arena-turf-floor'),
+      config.lighting.sunPosition,
+    );
     [this.skyline.group, this.shellGroup, this.structuresGroup].forEach(mergeStatic);
     this.group.add(this.grass.group);
 
