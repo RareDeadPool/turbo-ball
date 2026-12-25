@@ -539,29 +539,30 @@ export function createCastIronPadPBR(anisotropy = 8) {
   };
 }
 
-/** Soft radial scorched soot & churned dirt ring placed where boost pads meet grass. */
+/** Melted dark wet-ice & scorched frost ring placed where hot orange boost pads meet frozen pitch. */
 export function createScorchedRimTexture(anisotropy = 4) {
   const S = 256;
   const { canvas, ctx } = makeCanvas(S, S);
-  const g = ctx.createRadialGradient(S / 2, S / 2, S * 0.24, S / 2, S / 2, S * 0.5);
-  g.addColorStop(0, 'rgba(18,16,12,0.88)');
-  g.addColorStop(0.45, 'rgba(42,34,22,0.58)');
-  g.addColorStop(0.75, 'rgba(38,30,18,0.22)');
-  g.addColorStop(1, 'rgba(38,30,18,0)');
+  const g = ctx.createRadialGradient(S / 2, S / 2, S * 0.22, S / 2, S / 2, S * 0.5);
+  g.addColorStop(0.0, 'rgba(10,14,18,0.92)'); // scorched melted core ring
+  g.addColorStop(0.38, 'rgba(20,30,40,0.68)'); // dark wet melted slush ring
+  g.addColorStop(0.66, 'rgba(168,205,228,0.42)'); // refrozen crunchy frost lip
+  g.addColorStop(0.86, 'rgba(130,170,198,0.14)');
+  g.addColorStop(1.0, 'rgba(130,170,198,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   for (let i = 0; i < 650; i++) {
     const a = hash2(i, 2.1) * Math.PI * 2;
-    const rad = S * (0.28 + hash2(i, 6.7) * 0.2);
-    ctx.fillStyle = 'rgba(16,14,10,0.4)';
-    ctx.fillRect(S / 2 + Math.cos(a) * rad, S / 2 + Math.sin(a) * rad, 4, 4);
+    const rad = S * (0.25 + hash2(i, 6.7) * 0.22);
+    ctx.fillStyle = rad > S * 0.36 ? 'rgba(212,235,248,0.34)' : 'rgba(12,16,22,0.42)';
+    ctx.fillRect(S / 2 + Math.cos(a) * rad, S / 2 + Math.sin(a) * rad, 3.5, 3.5);
   }
   return finalizeTexture(canvas, { srgb: true, anisotropy });
 }
 
 /**
- * Tileable high-frequency pitted concrete with form joints, tie-rod dimples,
- * and vertical grime/water-streak AO darkening near the floor seam.
+ * Tileable high-frequency pitted winter concrete with form joints, tie-rod dimples,
+ * and frosted white snow/slush grime gradient along the bottom floor seam.
  */
 export function createPittedConcretePBR(anisotropy = 8) {
   const S = 1024;
@@ -574,25 +575,27 @@ export function createPittedConcretePBR(anisotropy = 8) {
   const rImg = rCtx.createImageData(S, S);
   for (let y = 0; y < S; y++) {
     const v = y / S;
-    // Grime darkens toward bottom edge (floor seam moisture)
-    const floorGrime = Math.pow(v, 2.8) * 0.42;
+    const slush = Math.pow(v, 3.2) * 0.5;
+    const frostBand = Math.max(0, Math.pow(v, 5.2) - 0.1);
     for (let x = 0; x < S; x++) {
       const u = x / S;
       const n = periodicFBM(u, v, 8, 4);
       const streak = periodicFBM(u * 4, v * 0.6, 16, 3);
-      const base = (0.44 + n * 0.22 - floorGrime - Math.max(0, streak - 0.55) * 0.24) * 255;
-      const c = Math.max(38, Math.min(205, Math.round(base)));
+      const base = (0.4 + n * 0.2 - slush * 0.38 - Math.max(0, streak - 0.55) * 0.22) * 255;
+      const frostMix = Math.min(1, frostBand * (0.6 + n * 1.4));
+      const c = Math.max(36, Math.min(200, Math.round(base)));
       const i = (y * S + x) * 4;
-      img.data[i] = c;
-      img.data[i + 1] = Math.round(c * 0.99);
-      img.data[i + 2] = Math.round(c * 0.95);
+      img.data[i] = Math.round(c * 0.9 + frostMix * 195);
+      img.data[i + 1] = Math.round(c * 0.95 + frostMix * 212);
+      img.data[i + 2] = Math.round(Math.min(240, c * 1.04 + frostMix * 226));
       img.data[i + 3] = 255;
 
-      const hv = Math.max(25, Math.min(240, Math.round(115 + (n - 0.5) * 145)));
+      const hv = Math.max(25, Math.min(240, Math.round(115 + (n - 0.5) * 145 + frostMix * 45)));
       hImg.data[i] = hImg.data[i + 1] = hImg.data[i + 2] = hv;
       hImg.data[i + 3] = 255;
 
-      const rv = Math.max(175, Math.min(250, Math.round(206 + (n - 0.5) * 46 + floorGrime * 42)));
+      // Wet icy concrete seam vs frosty powder
+      const rv = Math.max(115, Math.min(248, Math.round(202 + (n - 0.5) * 48 - slush * 90 + frostMix * 85)));
       rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rv;
       rImg.data[i + 3] = 255;
     }
@@ -640,27 +643,27 @@ export function createPittedConcretePBR(anisotropy = 8) {
   };
 }
 
-/** Scratched galvanized steel PBR maps for roof arches, goalposts, and hex-wall frames. */
+/** Cold weathered dark galvanized steel with subtle crystalline frost/condensation variation. */
 export function createGalvanizedSteelPBR(anisotropy = 8) {
   const S = 512;
   const { canvas: albedo, ctx: aCtx } = makeCanvas(S, S);
   const { canvas: height, ctx: hCtx } = makeCanvas(S, S);
   const { canvas: rough, ctx: rCtx } = makeCanvas(S, S);
 
-  aCtx.fillStyle = '#8b939c';
+  aCtx.fillStyle = '#5c6978';
   aCtx.fillRect(0, 0, S, S);
   hCtx.fillStyle = '#808080';
   hCtx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = 'rgb(112,112,112)';
+  rCtx.fillStyle = 'rgb(108,108,108)';
   rCtx.fillRect(0, 0, S, S);
 
-  // Galvanized crystalline spangle patches
+  // Galvanized crystalline spangle patches tinted icy-slate
   for (let i = 0; i < 420; i++) {
     const cx = hash2(i, 3.3) * S;
     const cy = hash2(i, 8.8) * S;
     const r = 10 + hash2(i, 12.2) * 34;
-    const tone = Math.round(98 + hash2(i, 15.5) * 86);
-    aCtx.fillStyle = `rgba(${tone},${tone + 2},${tone + 6},0.22)`;
+    const tone = Math.round(78 + hash2(i, 15.5) * 86);
+    aCtx.fillStyle = `rgba(${tone},${tone + 10},${tone + 24},0.22)`;
     aCtx.beginPath();
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2 + hash2(i, k);
@@ -671,27 +674,44 @@ export function createGalvanizedSteelPBR(anisotropy = 8) {
     aCtx.closePath();
     aCtx.fill();
 
-    const rv = Math.round(68 + hash2(i, 21.1) * 116);
+    const rv = Math.round(62 + hash2(i, 21.1) * 120);
     rCtx.fillStyle = `rgba(${rv},${rv},${rv},0.28)`;
     rCtx.fill();
   }
-  // Directional scratches & weld grime
+  // Frost condensation patches (bright pale cool-cyan matte blotches)
+  for (let i = 0; i < 65; i++) {
+    const cx = hash2(i, 41.2) * S;
+    const cy = hash2(i, 53.6) * S;
+    const r = 18 + hash2(i, 61.9) * 58;
+    const ga = aCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+    ga.addColorStop(0, 'rgba(195,218,236,0.28)');
+    ga.addColorStop(1, 'rgba(195,218,236,0)');
+    aCtx.fillStyle = ga;
+    aCtx.beginPath(); aCtx.arc(cx, cy, r, 0, Math.PI * 2); aCtx.fill();
+
+    const gr = rCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+    gr.addColorStop(0, 'rgba(205,205,205,0.45)');
+    gr.addColorStop(1, 'rgba(205,205,205,0)');
+    rCtx.fillStyle = gr;
+    rCtx.beginPath(); rCtx.arc(cx, cy, r, 0, Math.PI * 2); rCtx.fill();
+  }
+  // Directional scratches & frozen seam grime
   for (let i = 0; i < 1600; i++) {
     const x = hash2(i, 4.1) * S;
     const y = hash2(i, 9.9) * S;
     const len = 18 + hash2(i, 14.3) * 60;
     const bright = hash2(i, 2.7) > 0.5;
-    aCtx.fillStyle = bright ? 'rgba(220,226,232,0.14)' : 'rgba(34,38,44,0.18)';
+    aCtx.fillStyle = bright ? 'rgba(218,232,244,0.16)' : 'rgba(24,30,38,0.22)';
     aCtx.fillRect(x, y, len, 1.5);
     hCtx.fillStyle = bright ? 'rgba(180,180,180,0.28)' : 'rgba(55,55,55,0.28)';
     hCtx.fillRect(x, y, len, 1.5);
-    rCtx.fillStyle = bright ? 'rgba(62,62,62,0.32)' : 'rgba(195,195,195,0.3)';
+    rCtx.fillStyle = bright ? 'rgba(58,58,58,0.34)' : 'rgba(195,195,195,0.3)';
     rCtx.fillRect(x, y, len, 1.5);
   }
-  // Subtle rust/moisture streak near seam
+  // Frost-and-slush buildup toward bottom edge
   const gg = aCtx.createLinearGradient(0, S * 0.72, 0, S);
-  gg.addColorStop(0, 'rgba(62,48,32,0)');
-  gg.addColorStop(1, 'rgba(52,40,26,0.42)');
+  gg.addColorStop(0, 'rgba(186,214,234,0)');
+  gg.addColorStop(1, 'rgba(186,214,234,0.32)');
   aCtx.fillStyle = gg;
   aCtx.fillRect(0, S * 0.72, S, S * 0.28);
 
@@ -699,5 +719,283 @@ export function createGalvanizedSteelPBR(anisotropy = 8) {
     map: finalizeTexture(albedo, { srgb: true, repeatX: 2, repeatY: 2, anisotropy }),
     normalMap: finalizeTexture(heightToNormalCanvas(height, 2.8), { srgb: false, repeatX: 2, repeatY: 2, anisotropy }),
     roughnessMap: finalizeTexture(rough, { srgb: false, repeatX: 2, repeatY: 2, anisotropy }),
+  };
+}
+
+/**
+ * 2048x2048 cracked glacial ice stadium floor PBR map set:
+ * - Deep frozen cyan/slate-blue base with FBM trapped-air clouds & perimeter snow/slush bank
+ * - Team-colored lanes, hex inlays, midfield line, center circle & goal boxes painted UNDER ice glaze
+ * - Branching Voronoi-style internal ice cracks & top white fracture lips
+ * - High-contrast roughnessMap (0.08 glossy slick patches .. 0.82 rough frost & tire scratches)
+ * - Sharp 1024x1024 normalMap with crack crevices, chipped ice & directional tire-scrape grooves
+ */
+export function createGlacialIceFloorPBR(arena, colors, anisotropy = 8) {
+  const W = 2048;
+  const H = 2048;
+  const RW = 1024;
+  const RH = 1024;
+
+  const { canvas: albedo, ctx: aCtx } = makeCanvas(W, H);
+  const { canvas: rough, ctx: rCtx } = makeCanvas(RW, RH);
+  const { canvas: height, ctx: hCtx } = makeCanvas(RW, RH);
+
+  // 1. Deep frozen subsurface concrete/glacial slate base (sampled via 256x256 periodic FBM)
+  const fS = 256;
+  const { canvas: fbmC, ctx: fbmCtx } = makeCanvas(fS, fS);
+  const fImg = fbmCtx.createImageData(fS, fS);
+  const { canvas: fbmRC, ctx: fbmRCtx } = makeCanvas(fS, fS);
+  const rImg = fbmRCtx.createImageData(fS, fS);
+  const { canvas: fbmHC, ctx: fbmHCtx } = makeCanvas(fS, fS);
+  const hImg = fbmHCtx.createImageData(fS, fS);
+
+  for (let y = 0; y < fS; y++) {
+    const v = y / fS;
+    for (let x = 0; x < fS; x++) {
+      const u = x / fS;
+      const deep = periodicFBM(u, v, 5, 4);
+      const cloud = periodicFBM(u + 4.3, v + 2.1, 10, 4);
+      const i = (y * fS + x) * 4;
+      // Glacial cyan/slate-blue over deep dark slate ice base
+      fImg.data[i] = Math.round(32 + deep * 38 + Math.max(0, cloud - 0.5) * 90);
+      fImg.data[i + 1] = Math.round(52 + deep * 56 + Math.max(0, cloud - 0.5) * 110);
+      fImg.data[i + 2] = Math.round(68 + deep * 68 + Math.max(0, cloud - 0.5) * 118);
+      fImg.data[i + 3] = 255;
+
+      // High-contrast glossy patches (0.08 -> 20) vs cloudy frosted patches (0.45 -> 115)
+      const rv = Math.round(20 + Math.pow(cloud, 1.5) * 108);
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rv;
+      rImg.data[i + 3] = 255;
+
+      const hv = Math.round(112 + (deep - 0.5) * 76 + (cloud - 0.5) * 44);
+      hImg.data[i] = hImg.data[i + 1] = hImg.data[i + 2] = hv;
+      hImg.data[i + 3] = 255;
+    }
+  }
+  fbmCtx.putImageData(fImg, 0, 0);
+  fbmRCtx.putImageData(rImg, 0, 0);
+  fbmHCtx.putImageData(hImg, 0, 0);
+
+  aCtx.drawImage(fbmC, 0, 0, W, H);
+  rCtx.drawImage(fbmRC, 0, 0, RW, RH);
+  hCtx.drawImage(fbmHC, 0, 0, RW, RH);
+
+  const mx = W / arena.width;
+  const mz = H / arena.length;
+
+  // 2. Frozen-UNDERNEATH stadium markings & team-half icy lanes (before frosted top glaze!)
+  aCtx.save();
+  // Subtle embedded hexagonal ice-rink grid
+  const hexR = 6.2 * mx;
+  const dx = hexR * 1.5;
+  const dy = hexR * Math.sqrt(3);
+  aCtx.lineWidth = 4;
+  for (let col = -1; col <= Math.ceil(W / dx) + 1; col++) {
+    for (let row = -1; row <= Math.ceil(H / dy) + 1; row++) {
+      const cx = col * dx;
+      const cy = row * dy + (col % 2 === 0 ? 0 : dy * 0.5);
+      const distMid = (cy - H * 0.5) / (H * 0.5);
+      aCtx.strokeStyle = Math.abs(distMid) < 0.06
+        ? 'rgba(206,232,248,0.16)'
+        : distMid < 0
+          ? `rgba(27,140,255,${0.14 + Math.min(0.24, -distMid * 0.22)})`
+          : `rgba(245,122,31,${0.12 + Math.min(0.22, distMid * 0.2)})`;
+      aCtx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        const px = cx + Math.cos(a) * hexR * 0.96;
+        const py = cy + Math.sin(a) * hexR * 0.96;
+        if (k === 0) aCtx.moveTo(px, py); else aCtx.lineTo(px, py);
+      }
+      aCtx.closePath();
+      aCtx.stroke();
+    }
+  }
+
+  // Painted markings embedded beneath thick ice
+  aCtx.strokeStyle = 'rgba(218,238,250,0.62)';
+  aCtx.lineWidth = 14;
+  aCtx.strokeRect(180, 120, W - 360, H - 240);
+  aCtx.beginPath(); aCtx.moveTo(180, H * 0.5); aCtx.lineTo(W - 180, H * 0.5); aCtx.stroke();
+  aCtx.beginPath(); aCtx.arc(W * 0.5, H * 0.5, 290, 0, Math.PI * 2); aCtx.stroke();
+
+  // Blue (+Z top) & Orange (-Z bottom) goal boxes under ice
+  aCtx.fillStyle = 'rgba(27,140,255,0.18)';
+  aCtx.fillRect(W * 0.5 - 390, 120, 780, 260);
+  aCtx.strokeStyle = 'rgba(78,178,255,0.62)';
+  aCtx.strokeRect(W * 0.5 - 390, 120, 780, 260);
+
+  aCtx.fillStyle = 'rgba(245,122,31,0.18)';
+  aCtx.fillRect(W * 0.5 - 390, H - 380, 780, 260);
+  aCtx.strokeStyle = 'rgba(255,162,71,0.62)';
+  aCtx.strokeRect(W * 0.5 - 390, H - 380, 780, 260);
+
+  // Center kickoff hexagon ring
+  aCtx.strokeStyle = colors.teamBlueGlow ?? '#4eb2ff';
+  aCtx.globalAlpha = 0.45;
+  aCtx.lineWidth = 10;
+  aCtx.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3;
+    const px = W * 0.5 + Math.cos(a) * 140;
+    const py = H * 0.5 + Math.sin(a) * 140;
+    if (k === 0) aCtx.moveTo(px, py); else aCtx.lineTo(px, py);
+  }
+  aCtx.closePath();
+  aCtx.stroke();
+  aCtx.restore();
+
+  // 3. Semi-translucent frosted top ice glaze & trapped cloudy air pockets over the markings!
+  aCtx.fillStyle = 'rgba(138,178,204,0.28)';
+  aCtx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 42; i++) {
+    const cx = hash2(i, 3.7) * W;
+    const cy = hash2(i, 8.9) * H;
+    const rad = (0.04 + hash2(i, 12.1) * 0.14) * W;
+    const ga = aCtx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+    ga.addColorStop(0, 'rgba(210,232,246,0.34)');
+    ga.addColorStop(1, 'rgba(210,232,246,0)');
+    aCtx.fillStyle = ga;
+    aCtx.beginPath(); aCtx.arc(cx, cy, rad, 0, Math.PI * 2); aCtx.fill();
+
+    const gr = rCtx.createRadialGradient(cx * 0.5, cy * 0.5, rad * 0.05, cx * 0.5, cy * 0.5, rad * 0.5);
+    gr.addColorStop(0, 'rgba(168,168,168,0.68)');
+    gr.addColorStop(1, 'rgba(168,168,168,0)');
+    rCtx.fillStyle = gr;
+    rCtx.beginPath(); rCtx.arc(cx * 0.5, cy * 0.5, rad * 0.5, 0, Math.PI * 2); rCtx.fill();
+  }
+
+  // 4. Branching Voronoi-style internal ice cracks (dark depth + bright white fracture lips!)
+  const drawCrackBranch = (x, y, angle, len, width, depth, seed) => {
+    if (depth <= 0 || len < 14) return;
+    let cx = x;
+    let cy = y;
+    let ang = angle;
+    const segs = 4 + Math.floor(hash2(seed, depth) * 4);
+    const stepLen = len / segs;
+
+    for (let s = 0; s < segs; s++) {
+      ang += (hash2(seed + s * 3.1, depth * 7.3) - 0.5) * 0.72;
+      const nx = cx + Math.cos(ang) * stepLen;
+      const ny = cy + Math.sin(ang) * stepLen;
+
+      // Deep dark subsurface fissure
+      aCtx.strokeStyle = `rgba(18,32,46,${0.48 + depth * 0.14})`;
+      aCtx.lineWidth = width * 2.1;
+      aCtx.beginPath(); aCtx.moveTo(cx + 3, cy + 4); aCtx.lineTo(nx + 3, ny + 4); aCtx.stroke();
+
+      // Sharp icy-white surface crack lip
+      aCtx.strokeStyle = `rgba(225,244,255,${0.55 + depth * 0.12})`;
+      aCtx.lineWidth = Math.max(1.2, width);
+      aCtx.beginPath(); aCtx.moveTo(cx, cy); aCtx.lineTo(nx, ny); aCtx.stroke();
+
+      // Crack groove in normal height & rough frosted edge
+      hCtx.strokeStyle = 'rgb(18,18,18)';
+      hCtx.lineWidth = Math.max(1.5, width * 1.15);
+      hCtx.beginPath(); hCtx.moveTo(cx * 0.5, cy * 0.5); hCtx.lineTo(nx * 0.5, ny * 0.5); hCtx.stroke();
+      hCtx.strokeStyle = 'rgb(232,232,232)';
+      hCtx.lineWidth = 1.0;
+      hCtx.beginPath(); hCtx.moveTo(cx * 0.5 + 1.5, cy * 0.5 + 1.5); hCtx.lineTo(nx * 0.5 + 1.5, ny * 0.5 + 1.5); hCtx.stroke();
+
+      rCtx.strokeStyle = 'rgb(198,198,198)'; // chipped crack lip ~0.78 roughness
+      rCtx.lineWidth = Math.max(2, width * 1.8);
+      rCtx.beginPath(); rCtx.moveTo(cx * 0.5, cy * 0.5); rCtx.lineTo(nx * 0.5, ny * 0.5); rCtx.stroke();
+
+      if (depth > 1 && hash2(seed + s, 19.7) > 0.52) {
+        drawCrackBranch(nx, ny, ang + (hash2(s, seed) > 0.5 ? 0.65 : -0.65), len * 0.58, width * 0.65, depth - 1, seed * 1.7 + s * 11);
+      }
+      cx = nx;
+      cy = ny;
+    }
+  };
+
+  for (let i = 0; i < 32; i++) {
+    const sx = hash2(i, 17.3) * W;
+    const sy = hash2(i, 29.1) * H;
+    const forks = 3 + (i % 3);
+    for (let f = 0; f < forks; f++) {
+      const ang = (f / forks) * Math.PI * 2 + hash2(i, f) * 0.8;
+      drawCrackBranch(sx, sy, ang, 110 + hash2(i + f, 5.5) * 195, 2.8 + (i % 2) * 1.2, 3, i * 19 + f * 7);
+    }
+  }
+
+  // 5. Worn dark scuff zones in goalmouths & kickoff circle
+  const scuff = (cx, cy, rx, ry, alpha = 0.45) => {
+    const g = aCtx.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx);
+    g.addColorStop(0, `rgba(20,34,46,${alpha})`);
+    g.addColorStop(0.55, `rgba(38,56,72,${alpha * 0.52})`);
+    g.addColorStop(1, 'rgba(38,56,72,0)');
+    aCtx.save();
+    aCtx.translate(cx, cy);
+    aCtx.scale(1, ry / rx);
+    aCtx.fillStyle = g;
+    aCtx.beginPath(); aCtx.arc(0, 0, rx, 0, Math.PI * 2); aCtx.fill();
+    aCtx.restore();
+
+    const rg = rCtx.createRadialGradient(cx * 0.5, cy * 0.5, rx * 0.05, cx * 0.5, cy * 0.5, rx * 0.5);
+    rg.addColorStop(0, `rgba(204,204,204,${alpha * 0.9})`);
+    rg.addColorStop(1, 'rgba(204,204,204,0)');
+    rCtx.fillStyle = rg;
+    rCtx.beginPath(); rCtx.arc(cx * 0.5, cy * 0.5, rx * 0.5, 0, Math.PI * 2); rCtx.fill();
+  };
+  scuff(W * 0.5, 190, 260, 145, 0.52);
+  scuff(W * 0.5, H - 190, 260, 145, 0.52);
+  scuff(W * 0.5, H * 0.5, 220, 220, 0.42);
+
+  // 6. Directional tire-carve frost scratches & shaved powder arcs across the rink
+  for (let i = 0; i < 650; i++) {
+    const x0 = hash2(i, 41.7) * W;
+    const y0 = hash2(i, 53.3) * H;
+    const ang = hash2(i, 61.9) * Math.PI * 2;
+    const len = 36 + hash2(i, 71.1) * 185;
+    const bend = (hash2(i, 83.7) - 0.5) * 70;
+    const mxp = x0 + Math.cos(ang) * len * 0.5 - Math.sin(ang) * bend;
+    const myp = y0 + Math.sin(ang) * len * 0.5 + Math.cos(ang) * bend;
+    const x1 = x0 + Math.cos(ang) * len;
+    const y1 = y0 + Math.sin(ang) * len;
+    const lw = 1.4 + hash2(i, 97.3) * 3.8;
+
+    aCtx.strokeStyle = `rgba(222,238,248,${0.12 + hash2(i, 11.1) * 0.28})`;
+    aCtx.lineWidth = lw;
+    aCtx.beginPath(); aCtx.moveTo(x0, y0); aCtx.quadraticCurveTo(mxp, myp, x1, y1); aCtx.stroke();
+
+    // Tire scratch spikes roughness up to ~0.78..0.82 (200..212)
+    rCtx.strokeStyle = 'rgb(206,206,206)';
+    rCtx.lineWidth = lw * 1.1;
+    rCtx.beginPath(); rCtx.moveTo(x0 * 0.5, y0 * 0.5); rCtx.quadraticCurveTo(mxp * 0.5, myp * 0.5, x1 * 0.5, y1 * 0.5); rCtx.stroke();
+
+    hCtx.strokeStyle = 'rgb(42,42,42)';
+    hCtx.lineWidth = Math.max(1, lw * 0.7);
+    hCtx.beginPath(); hCtx.moveTo(x0 * 0.5, y0 * 0.5); hCtx.quadraticCurveTo(mxp * 0.5, myp * 0.5, x1 * 0.5, y1 * 0.5); hCtx.stroke();
+  }
+
+  // 7. Frosted white snow/slush perimeter drift band where angled walls meet the ice pitch
+  const edgeBands = [
+    { x0: 0, y0: 0, x1: 185, y1: 0, rx: 0, ry: 0, rw: 185, rh: H },
+    { x0: W, y0: 0, x1: W - 185, y1: 0, rx: W - 185, ry: 0, rw: 185, rh: H },
+    { x0: 0, y0: 0, x1: 0, y1: 180, rx: 0, ry: 0, rw: W, rh: 180 },
+    { x0: 0, y0: H, x1: 0, y1: H - 180, rx: 0, ry: H - 180, rw: W, rh: 180 },
+  ];
+  for (const b of edgeBands) {
+    const ga = aCtx.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
+    ga.addColorStop(0.0, 'rgba(204,224,238,0.68)');
+    ga.addColorStop(0.45, 'rgba(130,162,186,0.34)');
+    ga.addColorStop(1.0, 'rgba(130,162,186,0)');
+    aCtx.fillStyle = ga;
+    aCtx.fillRect(b.rx, b.ry, b.rw, b.rh);
+
+    const gr = rCtx.createLinearGradient(b.x0 * 0.5, b.y0 * 0.5, b.x1 * 0.5, b.y1 * 0.5);
+    gr.addColorStop(0.0, 'rgba(216,216,216,0.92)');
+    gr.addColorStop(1.0, 'rgba(216,216,216,0)');
+    rCtx.fillStyle = gr;
+    rCtx.fillRect(b.rx * 0.5, b.ry * 0.5, b.rw * 0.5, b.rh * 0.5);
+  }
+  void mx;
+  void mz;
+
+  return {
+    map: finalizeTexture(albedo, { srgb: true, anisotropy }),
+    roughnessMap: finalizeTexture(rough, { srgb: false, anisotropy }),
+    normalMap: finalizeTexture(heightToNormalCanvas(height, 3.2), { srgb: false, anisotropy }),
   };
 }

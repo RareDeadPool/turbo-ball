@@ -1,17 +1,16 @@
 import * as THREE from 'three';
 import { buildArenaGeometry, getBoostPadSpecs } from '../physics/ArenaGeometry.js';
 import {
-  createPitchTexture,
   createLedRibbonTexture,
   createJumbotronTexture,
   drawJumbotronContents,
 } from './ArenaTextures.js';
 import {
-  createTurfDetailMaps,
   createCarbonHexPBR,
   createBrushedMetalPBR,
 } from './PBRTextures.js';
 import {
+  createGlacialIceFloorPBR,
   createPittedConcretePBR,
   createGalvanizedSteelPBR,
   createCastIronPadPBR,
@@ -22,13 +21,16 @@ import { buildArenaShell } from './ArenaShell.js';
 import { buildArenaStructures } from './ArenaStructures.js';
 import { CitySkyline } from './CitySkyline.js';
 import { BoostPads } from './BoostPads.js';
-import { StadiumTurf } from '../graphics/StadiumTurf.js';
 import { mergeStatic } from '../graphics/mergeStatic.js';
 import { Atmosphere } from './Atmosphere.js';
 
 /**
- * Metro Dome stadium orchestrator with full paired PBR material maps
- * (albedo + normal + roughness), batched instanced architecture, and sculpted crowd silhouettes.
+ * Cracked Glacial Ice Metro Dome stadium orchestrator:
+ * - Zero grass meshes/shaders/textures
+ * - 2048x2048 cracked glacial ice floor PBR maps with frozen-underneath markings
+ * - Frosted concrete & weathered galvanized steel architecture batched with mergeStatic
+ * - Cast-iron boost pads with melted frost/scorch rim decals
+ * - Cool winter atmosphere & sparse slow-drifting snow/frost dust motes
  */
 export class Stadium {
   constructor(
@@ -39,10 +41,10 @@ export class Stadium {
     this.config = config;
     this.arenaData = arenaData;
     this.group = new THREE.Group();
-    this.group.name = 'metro-dome-stadium';
+    this.group.name = 'metro-dome-ice-stadium';
 
     const aniso = config.quality?.anisotropy ?? 8;
-    const turfDetail = createTurfDetailMaps(aniso);
+    const icePBR = createGlacialIceFloorPBR(config.arena, config.colors, aniso);
     const carbonPBR = createCarbonHexPBR(aniso);
     const concretePBR = createPittedConcretePBR(Math.max(4, aniso));
     const steelPBR = createGalvanizedSteelPBR(aniso);
@@ -51,9 +53,9 @@ export class Stadium {
     const scorchMap = createScorchedRimTexture(Math.max(2, aniso * 0.5));
 
     this.textures = {
-      pitch: createPitchTexture(config.arena, config.colors, aniso),
-      turfNormal: turfDetail.normalMap,
-      turfRoughness: turfDetail.roughnessMap,
+      iceMap: icePBR.map,
+      iceNormal: icePBR.normalMap,
+      iceRoughness: icePBR.roughnessMap,
       carbonMap: carbonPBR.map,
       carbonNormal: carbonPBR.normalMap,
       carbonRoughness: carbonPBR.roughnessMap,
@@ -90,6 +92,18 @@ export class Stadium {
     this.goalLights = shell.goalLights;
     this.group.add(this.shellGroup);
 
+    // Ensure planar UVs on the ice floor align 1:1 with the 2048x2048 glacial pitch map
+    const iceFloor = this.shellGroup.getObjectByName('arena-ice-floor');
+    if (iceFloor?.geometry?.attributes?.position) {
+      const pos = iceFloor.geometry.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = pos.getX(i) / config.arena.width + 0.5;
+        uv[i * 2 + 1] = 0.5 - pos.getZ(i) / config.arena.length;
+      }
+      iceFloor.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+
     const structures = buildArenaStructures(arenaData, this.materials, this.box);
     this.structuresGroup = structures.group;
     this.floodlightAnchors = structures.floodlightAnchors;
@@ -99,18 +113,16 @@ export class Stadium {
     this.boostPads = new BoostPads(boostPadSpecs, this.materials);
     this.group.add(this.boostPads.group);
 
-    this.grass = new StadiumTurf(
-      config.arena,
-      this.shellGroup.getObjectByName('arena-turf-floor'),
-      config.lighting.sunPosition,
-    );
     [this.skyline.group, this.shellGroup, this.structuresGroup].forEach(mergeStatic);
-    this.group.add(this.grass.group);
 
     this.atmosphere = new Atmosphere(config.arena, config.lighting.sunPosition);
     this.group.add(this.atmosphere.group);
 
     this._ledScrollElapsed = 0;
+  }
+
+  setQuality(id) {
+    this.atmosphere?.setQuality(id);
   }
 
   setBoostPadActive(padId, active) {
@@ -133,14 +145,12 @@ export class Stadium {
     }
     this.skyline.update(dt);
     this.boostPads.update(dt);
-    this.grass?.update(dt);
     this.atmosphere?.update(dt);
     this._updateStructures(dt);
   }
 
   dispose() {
     this.atmosphere?.dispose();
-    this.grass?.dispose();
     this.boostPads.dispose();
     this.skyline.dispose();
     disposeTree(this.group, Object.values(this.materials));

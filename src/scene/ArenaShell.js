@@ -36,9 +36,9 @@ export function buildArenaShell(arenaData, materials, box) {
   const goalH = arena.goalHeight;
   const goalD = arena.goalDepth;
 
-  // 1. Flat geometric arcade turf floor with grass micro-normal & roughness maps
+  // 1. Cracked glacial ice arena floor with paired 2K albedo/roughness/normal maps
   const floorMesh = new THREE.Mesh(toBufferGeometry(arenaData.floor), materials.pitch);
-  floorMesh.name = 'arena-turf-floor';
+  floorMesh.name = 'arena-ice-floor';
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
 

@@ -161,7 +161,7 @@ export class Game {
       );
       this.sceneManager.add(this.stadium.group, 'environment');
 
-      this.stadium.grass.setQuality(this.quality.id);
+      this.stadium.setQuality(this.quality.id);
 
       this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium, {
         renderer: this.renderer.instance,
@@ -349,7 +349,7 @@ export class Game {
     const idx = QUALITY_ORDER.indexOf(this.quality.id);
     this.quality = getQualityPreset(QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length]);
     this.renderer?.setQuality(this.quality);
-    this.stadium?.grass?.setQuality(this.quality.id);
+    this.stadium?.setQuality?.(this.quality.id);
     if (this.lighting?.sunLight) {
       this.lighting.sunLight.shadow.mapSize.setScalar(this.quality.shadowMapSize);
       this.lighting.sunLight.shadow.map?.dispose();
@@ -673,7 +673,7 @@ export class Game {
         x: this.playerCar.currState.position.x,
         y: Math.max(0.25, this.playerCar.currState.position.y - 0.35),
         z: this.playerCar.currState.position.z,
-        startSize: 1.4, endSize: 3.6, life: 0.45, maxAlpha: 0.32, color: '#cbd2d9',
+        startSize: 1.4, endSize: 3.6, life: 0.45, maxAlpha: 0.38, color: '#d8f0fc',
       });
     }
     if (this.playerCar.justFlipped) {
@@ -692,7 +692,7 @@ export class Game {
           this.smoke?.emit({
             x: c.x, y: c.y + 0.15, z: c.z,
             vx: (Math.random() - 0.5) * 3, vy: 1.1, vz: (Math.random() - 0.5) * 3,
-            startSize: 1.1, endSize: 3.4, life: 0.55, maxAlpha: 0.36, color: '#cfd4da',
+            startSize: 1.15, endSize: 3.5, life: 0.55, maxAlpha: 0.42, color: '#d8f0fc',
           });
         }
       }
@@ -759,8 +759,8 @@ export class Game {
               x: c.x + (Math.random() - 0.5) * 0.25, y: c.y + 0.16, z: c.z + (Math.random() - 0.5) * 0.25,
               vx: (Math.random() - 0.5) * 1.4, vy: 0.7 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 1.4,
               startSize: 0.95, endSize: 3.4 + Math.min(1.6, slip * 0.08),
-              life: 0.75 + Math.random() * 0.35, maxAlpha: Math.min(0.46, 0.2 + slip * 0.015),
-              color: Math.random() > 0.4 ? '#d4d8dd' : '#aeb5bc',
+              life: 0.75 + Math.random() * 0.35, maxAlpha: Math.min(0.48, 0.22 + slip * 0.015),
+              color: Math.random() > 0.35 ? '#e4f6ff' : '#a8dbf2',
             });
           }
         }
@@ -849,11 +849,6 @@ export class Game {
     });
 
     this.arenaVfx?.update(dt, this.ball.mesh, [this.playerCar.mesh, this.opponentCar.mesh]);
-    this.stadium.grass?.setPushers([
-      this.ball.mesh.position,
-      this.playerCar.mesh.position,
-      this.opponentCar.mesh.position,
-    ]);
     if (car) {
       const { x, y, z } = car.mesh.position;
       const { width, length } = PHYSICS_CONFIG.arena;
@@ -862,8 +857,18 @@ export class Game {
       if (nearWall && speed > 8 && Math.random() < 0.6 * this.quality.particleScale) {
         this.particles?.burst({ x, y, z }, { count: 3, speed: 9, color: '#ffc45c', life: 0.3, startScale: 0.25, gravity: -16 });
       }
-      if (car.grounded && car.lateralSlip > 5 && Math.random() < 0.35 * this.quality.particleScale) {
-        this.particles?.burst({ x, y: 0.3, z }, { count: 2, speed: 5, color: '#4f9a36', life: 0.5, startScale: 0.22, gravity: -14 });
+      // Crisp white-cyan shaved ice crystal spray during hard turns, drifts & slides
+      if (car.grounded && (car.lateralSlip > 3.6 || (car.isHandbraking && speed > 5)) && Math.random() < 0.55 * this.quality.particleScale) {
+        const crystalColor = Math.random() > 0.35 ? '#e4f7ff' : '#8ce2ff';
+        for (let i = 2; i < 4; i++) {
+          const c = car.wheelContacts[i];
+          if (c) {
+            this.particles?.burst(
+              { x: c.x, y: c.y + 0.16, z: c.z },
+              { count: 2, speed: 6 + Math.min(6, car.lateralSlip * 0.3), color: crystalColor, life: 0.42, startScale: 0.22, gravity: -14 },
+            );
+          }
+        }
       }
       const fast = speed >= PHYSICS_CONFIG.vehicle.supersonicSpeed;
       if (fast !== this._trailFast) {

@@ -45,7 +45,7 @@ export class Lighting {
     this.group.add(this.rimLight);
 
     for (const anchor of anchors) {
-      const spot = new THREE.SpotLight('#fff0d2', l.floodIntensity, 0, 0.85, 0.85, 0);
+      const spot = new THREE.SpotLight('#d8ebff', l.floodIntensity, 0, 0.85, 0.85, 0);
       spot.position.copy(anchor);
       spot.target.position.set(anchor.x * 0.25, 0, anchor.z * 0.3);
       this.group.add(spot, spot.target);
@@ -62,61 +62,61 @@ export class Lighting {
         return obj;
       };
 
-      // High-contrast moody stadium dome shell: dark upper ceiling rafters vs warm horizon slit
-      // so weathered steel car panels & roof arches catch crisp rolling light streaks!
+      // High-contrast icy stadium reflection dome: dark steel ceiling vs cool horizon slit
+      // & crisp overhead white-blue floodlight bars so reflections pop off 0.08 roughness ice!
       const skyShell = track(new THREE.Mesh(
         new THREE.SphereGeometry(28, 24, 16),
         new THREE.ShaderMaterial({
           side: THREE.BackSide,
           uniforms: {
-            uTop: { value: new THREE.Color('#131820') },
-            uMid: { value: new THREE.Color('#6f5b44') },
-            uBot: { value: new THREE.Color('#10140f') },
+            uTop: { value: new THREE.Color('#0c121b') },
+            uMid: { value: new THREE.Color('#4a6278') },
+            uBot: { value: new THREE.Color('#14202c') },
           },
           vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
           fragmentShader: `uniform vec3 uTop,uMid,uBot; varying vec3 vD; void main(){
             float y = vD.y;
-            float band = exp(-abs(y - 0.08) * 5.2);
-            vec3 col = y >= 0.0 ? mix(uTop, uMid, band) : mix(uBot, uMid * 0.55, clamp(1.0 + y * 3.0, 0.0, 1.0));
+            float band = exp(-abs(y - 0.08) * 5.0);
+            vec3 col = y >= 0.0 ? mix(uTop, uMid, band) : mix(uBot, uMid * 0.55, clamp(1.0 + y * 2.8, 0.0, 1.0));
             gl_FragColor = vec4(col, 1.0);
           }`,
         }),
       ));
       void skyShell;
 
-      // Blazing high-dynamic-range sun disc + warm halo
+      // Crisp overhead white-blue stadium key sun disc + cool halo
       const sunDir = new THREE.Vector3(l.sunPosition.x, l.sunPosition.y, l.sunPosition.z).normalize();
       const sunHalo = track(new THREE.Mesh(
-        new THREE.SphereGeometry(6.0, 12, 12),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd392').multiplyScalar(2.4) }),
+        new THREE.SphereGeometry(5.6, 12, 12),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#bcdaf7').multiplyScalar(2.1) }),
       ));
       sunHalo.position.copy(sunDir).multiplyScalar(22);
 
       const sunCore = track(new THREE.Mesh(
-        new THREE.SphereGeometry(2.5, 12, 12),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff9ee').multiplyScalar(7.5) }),
+        new THREE.SphereGeometry(2.4, 12, 12),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#f0f7ff').multiplyScalar(6.8) }),
       ));
       sunCore.position.copy(sunDir).multiplyScalar(21);
 
-      // Sharp overhead stadium light panels against dark ceiling (crisp metallic specular streaks!)
+      // Sharp overhead white-blue stadium light strips (crisp rolling streaks on ice & steel!)
       const barGeo = new THREE.BoxGeometry(1.1, 0.4, 24);
-      const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff4df').multiplyScalar(5.8) });
+      const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e2f0ff').multiplyScalar(5.2) });
       for (const bx of [-10.5, 10.5]) {
         const bar = track(new THREE.Mesh(barGeo, barMat));
         bar.position.set(bx, 11.2, 0);
       }
 
-      // Subtle cool rim strip + dim team bounce cards for crisp warm/cool edge separation
+      // Cool Blue (+Z) & Warm Orange (-Z) arena end reflection cards
       const bounceGeo = new THREE.PlaneGeometry(24, 5.5);
-      const blueCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#1b78d6').multiplyScalar(1.45), side: THREE.DoubleSide })));
+      const blueCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#1d84e8').multiplyScalar(1.5), side: THREE.DoubleSide })));
       blueCard.position.set(0, 2.2, 20);
-      const orangeCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#d96818').multiplyScalar(1.35), side: THREE.DoubleSide })));
+      const orangeCard = track(new THREE.Mesh(bounceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#e6761f').multiplyScalar(1.4), side: THREE.DoubleSide })));
       orangeCard.position.set(0, 2.2, -20);
 
-      // Razor-bright stadium catwalk ring ribbon
+      // Crisp frosted-white stadium catwalk ring ribbon
       const ring = track(new THREE.Mesh(
         new THREE.TorusGeometry(20, 0.24, 6, 48),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8e9ff').multiplyScalar(2.8) }),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#d0e8ff').multiplyScalar(2.5) }),
       ));
       ring.rotation.x = Math.PI * 0.5;
       ring.position.y = 3.2;

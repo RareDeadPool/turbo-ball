@@ -1,6 +1,22 @@
-# Agent Handoff — TurboBall (`v0.8.0` + Gritty PBR Realism Pass)
+# Agent Handoff — TurboBall (`v0.8.0` + Cracked Glacial Ice Stadium)
 
-Rollback checkpoints: `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v12-glacial-ice` (`b825f67`), `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Cracked Glacial Ice Stadium Overhaul
+
+- **Removed All Grass Code & Dead Textures:** Deleted `src/scene/GrassField.js` and `src/graphics/StadiumTurf.js`; removed `createTurfDetailMaps` from `src/scene/PBRTextures.js`, unused `createPitchTexture` / `drawHexOutline` from `src/scene/ArenaTextures.js`, `turfA`/`turfB` from `src/core/Config.js`, and all `grass` / `setPushers` / green kick-up particle hooks from `src/scene/Stadium.js` and `src/core/Game.js`.
+- **2048×2048 Cracked Glacial Ice Floor (`src/graphics/TextureFactory.js`, `src/scene/Materials.js`, `src/scene/ArenaShell.js`, `src/scene/Stadium.js`):** Added `createGlacialIceFloorPBR` (`2048×2048` albedo, `1024×1024` roughnessMap `0.08..0.82`, `1024×1024` normalMap) with deep frozen cyan/slate-blue base, team-half lanes/hex grid/markings/goal boxes embedded *under* semi-translucent frosted glaze & trapped-air clouds, branching Voronoi-style internal cracks + white fracture lips, worn dark goalmouth/kickoff scuff zones, white tire-carve drift arcs, and perimeter snow/slush bank. Bound to `MeshPhysicalMaterial` (`clearcoat: 0.6`, `clearcoatRoughness: 0.25`, `roughness: 1.0`, `normalScale: (1.4, 1.4)`, `envMapIntensity: 1.35`) on `arena-ice-floor`.
+- **Cohesive Glacial Architecture Reskin (`src/graphics/TextureFactory.js`, `src/scene/PBRTextures.js`, `src/scene/Materials.js`, `src/scene/CitySkyline.js`, `src/vfx/ArenaVFX.js`):** Shifted galvanized steel arches/goalposts to cold weathered dark slate with crystalline frost condensation patches; pitted winter concrete with frosted snow/slush seam; frosted steel-slate hex ramps; melted dark wet-ice/frost rings around glowing orange cast-iron boost pads; cool winter skyline ground (`#1c2632`); and crisp icy-blue/cool-white Fresnel hex impact wall sheen.
+- **Icy Lighting, Fog & Snow Motes (`src/core/Config.js`, `src/scene/Lighting.js`, `src/engine/SceneManager.js`, `src/scene/Atmosphere.js`):** Cool winter palette (`skyZenith: '#102032'`, `skyHorizon: '#637e96'`, `fog: '#2d4154'`), `THREE.FogExp2('#2d4154', 0.0028)`, `hemisphereIntensity: 0.30`, crisp white-blue sun (`#e4f0ff`, `3.1`), cool rim fill (`1.35`), dark steel `PMREMGenerator` ceiling (`#0c121b`) with sharp `5.2×` light bars, `toneMappingExposure: 1.04`, cool volumetric shafts, and `420` (`High`) / `200` (`Medium`) / hidden (`Low`) slow-drifting snow/frost motes.
+- **Surface-Matched Ice Driving & Drift VFX (`src/core/Game.js`, `src/effects/SkidMarkSystem.js`):** Replaced green turf kick-up with crisp white-cyan shaved ice crystal sprays (`#e4f7ff` / `#8ce2ff`) and frost mist plumes on turns, drifts, jumps & landings; turned `SkidMarkSystem` into pale frosted tire-carve decals (`#cce6f6`, `opacity: 0.44`, `0.32×1.05 m`, `8.0 s`).
+- **Untouched:** Soccer ball (`Ball.js`, `BallModel.js`), Ice Charger model (`IceChargerModel.js`, `Car.js`), gameplay physics (`src/physics/*`, `CarController.js`, `BotAI.js`, `Match.js`), controls, and HUD.
+
+## Verification Results (Cracked Glacial Ice Stadium)
+
+- **`npm run build`:** Passed cleanly in `387 ms` (`59` modules, zero errors/warnings).
+- **Headless audit (Node ESM):** `stadiumMeshes: 123`, `nullGeos: 0`, `instanced: 15`, `hasGrassProp: false`, `iceTexRes: [2048, 2048]`, `iceColorSpaceOk: true`, `iceMaterial: { type: "MeshPhysicalMaterial", clearcoat: 0.6, clearcoatRoughness: 0.25, roughness: 1, normalScale: [1.4, 1.4] }`, `atmosphereQuality: { highMotes: 420, medMotes: 200, lowMotesVisible: false }`, `lightCheck: { hemi: 0.3, sun: 3.1, rim: 1.35, flood: 1.15 }`, `fogCheck: { type: "FogExp2", density: 0.0028, color: "2d4154" }`, `skidCheck: { color: "cce6f6", opacity: 0.44 }`, `hexCool: true`, `ICE_STADIUM_AUDIT_OK`.
+
+---
 
 ## Gritty PBR Realism & Lighting Pass
 

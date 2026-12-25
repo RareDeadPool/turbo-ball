@@ -16,8 +16,8 @@ void main(){
   for(int i=0;i<3;i++) hit += 1.0 - smoothstep(2.0,8.0,distance(vW,uP[i]));
   float fres = pow(1.0 - abs(dot(n,normalize(cameraPosition - vW))), 3.0);
   float h = hex(vec2(endWall ? vW.x : vW.z, vW.y + uTime*0.4) * 0.6);
-  vec3 col = mix(vec3(1.0,0.35,0.05), vec3(0.05,0.5,1.0), step(0.0,vW.z));
-  gl_FragColor = vec4(col * 3.0, h * (hit*0.8 + fres*0.04) + fres*0.015);
+  vec3 col = mix(vec3(0.32,0.78,1.0), vec3(0.88,0.96,1.0), clamp(fres * 1.4, 0.0, 1.0));
+  gl_FragColor = vec4(col * 2.8, h * (hit*0.85 + fres*0.09) + fres*0.035);
 }`;
 
 const additive = (opts) => new THREE.ShaderMaterial({

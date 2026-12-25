@@ -10,12 +10,12 @@ export class SkidMarkSystem {
     this.group = new THREE.Group();
     this.group.name = 'skid-mark-system';
 
-    const geo = new THREE.PlaneGeometry(0.36, 0.95);
+    const geo = new THREE.PlaneGeometry(0.32, 1.05);
     geo.rotateX(-Math.PI * 0.5);
     const mat = new THREE.MeshBasicMaterial({
-      color: '#111418',
+      color: '#cce6f6',
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.44,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -85,7 +85,7 @@ export class SkidMarkSystem {
 
   update(dt) {
     let dirty = false;
-    const maxLife = 6.5;
+    const maxLife = 8.0;
     for (let i = 0; i < MAX_SKIDS; i++) {
       if (this._ages[i] >= maxLife) continue;
       this._ages[i] += dt;

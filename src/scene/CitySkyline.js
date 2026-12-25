@@ -19,7 +19,7 @@ export class CitySkyline {
 
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(410, 48),
-      new THREE.MeshStandardMaterial({ color: '#585650', roughness: 0.96, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: '#1c2632', roughness: 0.9, metalness: 0.12 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.35;

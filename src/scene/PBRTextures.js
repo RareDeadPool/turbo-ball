@@ -120,11 +120,11 @@ export function createCarbonHexPBR(anisotropy = 8) {
       hCtx.fillStyle = '#dcdcdc';
       hCtx.fill();
 
-      // Albedo with micro carbon weave
+      // Albedo with micro frosted steel-slate hex plates
       traceHex(aCtx, r - 4);
-      aCtx.fillStyle = checker ? '#252c36' : '#1e242d';
+      aCtx.fillStyle = checker ? '#25313e' : '#1b2632';
       aCtx.fill();
-      aCtx.strokeStyle = 'rgba(130, 152, 175, 0.28)';
+      aCtx.strokeStyle = 'rgba(182, 214, 236, 0.36)';
       aCtx.lineWidth = 2.5;
       aCtx.stroke();
 
@@ -245,39 +245,6 @@ export function createConcretePBR(anisotropy = 4) {
     map: finalizeMap(albedo, { isColor: true, anisotropy, repeatX: 4, repeatY: 2 }),
     normalMap: finalizeMap(normalCanvas, { isColor: false, anisotropy, repeatX: 4, repeatY: 2 }),
     roughnessMap: finalizeMap(rough, { isColor: false, anisotropy, repeatX: 4, repeatY: 2 }),
-  };
-}
-
-/**
- * Fine turf normal & mowed-stripe roughness detail maps layered onto the ArenaTextures pitch albedo.
- */
-export function createTurfDetailMaps(anisotropy = 8) {
-  const S = 512;
-  const { canvas: height, ctx: hCtx } = makeCanvas(S, S);
-  const { canvas: rough, ctx: rCtx } = makeCanvas(S, S);
-
-  hCtx.fillStyle = '#808080';
-  hCtx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = '#dcdcdc';
-  rCtx.fillRect(0, 0, S, S);
-
-  // Grass blade micro-relief & directionality
-  for (let i = 0; i < 24000; i++) {
-    const s1 = Math.sin(i * 12.9898) * 43758.5453;
-    const s2 = Math.sin(i * 78.233 + 0.7) * 24634.6345;
-    const x = (s1 - Math.floor(s1)) * S;
-    const y = (s2 - Math.floor(s2)) * S;
-    const bright = i % 3 === 0;
-    hCtx.fillStyle = bright ? 'rgba(235,235,235,0.45)' : 'rgba(40,40,40,0.4)';
-    hCtx.fillRect(x, y, 1.5, 4.0);
-    rCtx.fillStyle = bright ? 'rgba(190,190,190,0.22)' : 'rgba(245,245,245,0.22)';
-    rCtx.fillRect(x, y, 2, 4);
-  }
-
-  const normalCanvas = heightToNormalCanvas(height, 1.8);
-  return {
-    normalMap: finalizeMap(normalCanvas, { isColor: false, anisotropy, repeatX: 10, repeatY: 16 }),
-    roughnessMap: finalizeMap(rough, { isColor: false, anisotropy, repeatX: 10, repeatY: 16 }),
   };
 }
 
