@@ -1,0 +1,125 @@
+:root {
+  --bg-color: #0f1621;
+  --hud-bg: rgba(15, 22, 33, 0.78);
+  --hud-border: rgba(148, 163, 184, 0.25);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent: #38bdf8;
+  --error-bg: rgba(30, 12, 16, 0.92);
+  --error-border: rgba(248, 113, 113, 0.45);
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-color);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.turboball-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  min-width: 220px;
+  padding: 12px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 8px;
+  background-color: var(--hud-bg);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hud-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.hud-status {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+}
+
+.hud-metrics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 14px;
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+.hud-metrics dt {
+  color: var(--text-secondary);
+}
+
+.hud-metrics dd {
+  margin: 0;
+  text-align: right;
+  color: var(--text-primary);
+}
+
+.hud-hint {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hud-border);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.error-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background-color: var(--error-bg);
+  border: 1px solid var(--error-border);
+  text-align: center;
+}
+
+.error-overlay h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.error-overlay p {
+  margin: 0;
+  max-width: 520px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
