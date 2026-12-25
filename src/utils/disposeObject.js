@@ -1,6 +1,6 @@
 /**
- * Recursively disposes Three.js geometries, materials, and texture maps
- * owned by the provided Object3D hierarchy.
+ * Recursively disposes Three.js geometries, materials, texture maps, and
+ * InstancedMesh GPU buffers owned by the provided Object3D hierarchy.
  *
  * Uses Sets to avoid double-disposing resources shared inside the same subtree.
  */
@@ -35,29 +35,35 @@ function disposeMaterial(material, disposedMaterials, disposedTextures) {
   material.dispose();
 }
 
-export function disposeObject(root) {
-  if (!root) {
-    return;
-  }
-
+export function disposeObject(root, extraMaterials = []) {
   const disposedGeometries = new Set();
   const disposedMaterials = new Set();
   const disposedTextures = new Set();
 
-  root.traverse((node) => {
-    if (node.geometry && !disposedGeometries.has(node.geometry)) {
-      disposedGeometries.add(node.geometry);
-      node.geometry.dispose();
-    }
-
-    if (node.material) {
-      if (Array.isArray(node.material)) {
-        for (const material of node.material) {
-          disposeMaterial(material, disposedMaterials, disposedTextures);
-        }
-      } else {
-        disposeMaterial(node.material, disposedMaterials, disposedTextures);
+  if (root) {
+    root.traverse((node) => {
+      if (node.isInstancedMesh) {
+        node.dispose();
       }
-    }
-  });
+
+      if (node.geometry && !disposedGeometries.has(node.geometry)) {
+        disposedGeometries.add(node.geometry);
+        node.geometry.dispose();
+      }
+
+      if (node.material) {
+        if (Array.isArray(node.material)) {
+          for (const material of node.material) {
+            disposeMaterial(material, disposedMaterials, disposedTextures);
+          }
+        } else {
+          disposeMaterial(node.material, disposedMaterials, disposedTextures);
+        }
+      }
+    });
+  }
+
+  for (const material of extraMaterials) {
+    disposeMaterial(material, disposedMaterials, disposedTextures);
+  }
 }

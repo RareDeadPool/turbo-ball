@@ -7,6 +7,8 @@ import { ResizeManager } from '../engine/ResizeManager.js';
 import { Stadium } from '../scene/Stadium.js';
 import { Lighting } from '../scene/Lighting.js';
 import { Camera } from '../scene/Camera.js';
+import { GameCamera } from '../scene/GameCamera.js';
+import { GoalEffects } from '../effects/GoalEffects.js';
 import { PhysicsWorld, eulerToQuaternion } from '../physics/PhysicsWorld.js';
 import { PHYSICS_CONFIG } from '../physics/PhysicsConfig.js';
 import { InputManager } from '../input/InputManager.js';
@@ -32,9 +34,11 @@ export class Game {
     this.renderer = null;
     this.sceneManager = null;
     this.camera = null;
+    this.chaseCamera = null;
     this.resizeManager = null;
     this.lighting = null;
     this.stadium = null;
+    this.goalEffects = null;
     this.physics = null;
     this.loop = null;
 
@@ -43,6 +47,12 @@ export class Game {
     this._testMesh = null;
     this._prevTestState = null;
     this._currTestState = null;
+    this._arenaColliderCount = 0;
+
+    this._chaseEnabled = false;
+    this._lastGoalEnd = -1;
+    // Reference stand-in point until vehicles are implemented.
+    this._chaseStandInPos = new THREE.Vector3(0, 0.6, -18);
 
     // Reusable Three.js scratch math objects to avoid per-frame allocations.
     this._prevPosVec = new THREE.Vector3();
@@ -74,6 +84,8 @@ export class Game {
       this.renderer = new Renderer(this.container, CONFIG.renderer);
       this.sceneManager = new SceneManager(CONFIG.scene);
       this.camera = new Camera(CONFIG.camera);
+      this.camera.attachOrbitControls(this.renderer.domElement);
+      this.chaseCamera = new GameCamera(this.camera.getCamera(), CONFIG.stadium);
 
       this.resizeManager = new ResizeManager(this.container, {
         maxPixelRatio: CONFIG.renderer.maxPixelRatio,
@@ -86,11 +98,15 @@ export class Game {
         }),
       );
 
-      this.lighting = new Lighting(CONFIG.lighting);
-      this.sceneManager.add(this.lighting.group, 'lighting');
-
+      // Stadium must be built first so Lighting can attach spotlights to floodlightAnchors.
       this.stadium = new Stadium(CONFIG.stadium);
       this.sceneManager.add(this.stadium.group, 'environment');
+
+      this.lighting = new Lighting(this.stadium.floodlightAnchors, CONFIG.stadium);
+      this.sceneManager.add(this.lighting.group, 'lighting');
+
+      this.goalEffects = new GoalEffects(CONFIG.stadium);
+      this.sceneManager.add(this.goalEffects.group, 'gameplay');
 
       this.hud.setStatus('Initializing Rapier physics...');
       this.physics = new PhysicsWorld(PHYSICS_CONFIG);
@@ -101,7 +117,11 @@ export class Game {
         return;
       }
 
-      this.physics.createGroundPlane(PHYSICS_CONFIG.ground);
+      const arena = this.physics.createArenaColliders(
+        PHYSICS_CONFIG.ground,
+        PHYSICS_CONFIG.arena,
+      );
+      this._arenaColliderCount = 1 + arena.colliders.length;
       this._createTestObject();
 
       this.loop = new GameLoop({
@@ -158,6 +178,29 @@ export class Game {
     this._currTestState = freshState;
   }
 
+  toggleCameraMode() {
+    this._chaseEnabled = !this._chaseEnabled;
+    if (this.camera) {
+      this.camera.setOrbitEnabled(!this._chaseEnabled);
+      if (!this._chaseEnabled) {
+        this.camera.resetPose();
+      }
+    }
+    if (this.chaseCamera) {
+      this.chaseCamera.reset();
+    }
+    this._pushHudUpdate();
+  }
+
+  triggerGoalEffect(end) {
+    if (!this.goalEffects) {
+      return;
+    }
+    const targetEnd = end === 1 || end === -1 ? end : (this._lastGoalEnd *= -1);
+    this._lastGoalEnd = targetEnd;
+    this.goalEffects.trigger(targetEnd);
+  }
+
   getDebugState() {
     if (!this.initialized || !this._currTestState) {
       return null;
@@ -168,12 +211,22 @@ export class Game {
       fixedStepCount: this.physics?.stepCount ?? 0,
       fps: this._currentFps,
       bodyCount: this.physics?.bodyCount ?? 0,
+      arenaColliderCount: this._arenaColliderCount,
+      floodlightCount: this.stadium?.floodlightAnchors?.length ?? 0,
+      cameraMode: this._chaseEnabled ? 'chase' : 'orbit',
       canvasSize: this.resizeManager?.size ?? null,
+      stadium: {
+        width: CONFIG.stadium.field.width,
+        length: CONFIG.stadium.field.length,
+        wallHeight: CONFIG.stadium.wall.height,
+        goal: { ...CONFIG.stadium.goal },
+      },
       testObject: {
         position: { ...this._currTestState.position },
         rotation: { ...this._currTestState.rotation },
         speed: this._currTestState.speed,
       },
+      goalEffectTime: this.goalEffects?.time ?? 1,
       input: this.input?.getSnapshot() ?? {},
     };
   }
@@ -207,6 +260,11 @@ export class Game {
       this.input = null;
     }
 
+    if (this.goalEffects) {
+      this.goalEffects.dispose();
+      this.goalEffects = null;
+    }
+
     if (this.stadium) {
       this.stadium.dispose();
       this.stadium = null;
@@ -216,6 +274,8 @@ export class Game {
       this.lighting.dispose();
       this.lighting = null;
     }
+
+    this.chaseCamera = null;
 
     if (this.camera) {
       this.camera.dispose();
@@ -295,11 +355,23 @@ export class Game {
     if (this.input.wasActionJustPressed('resetTest')) {
       this.resetTestObject();
     }
+    if (this.input.wasActionJustPressed('toggleCamera')) {
+      this.toggleCameraMode();
+    }
+    if (this.input.wasActionJustPressed('triggerGoalEffect')) {
+      this.triggerGoalEffect();
+    }
     this.input.clearTransitions();
 
     this.stadium.update(dt);
     this.lighting.update(dt);
-    this.camera.update(dt);
+    this.goalEffects.update(dt);
+
+    if (this._chaseEnabled && this.chaseCamera && this._testMesh) {
+      this.chaseCamera.update(dt, this._chaseStandInPos, this._testMesh.position);
+    } else {
+      this.camera.update(dt);
+    }
 
     this._fpsFrameAccumulator += 1;
     this._fpsTimeAccumulator += dt;
@@ -358,6 +430,7 @@ export class Game {
       testBodyY: this._currTestState.position.y,
       testBodySpeed: this._currTestState.speed,
       bodyCount: this.physics.bodyCount,
+      cameraMode: this._chaseEnabled ? 'Chase' : 'Orbit',
     });
   }
 

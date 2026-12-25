@@ -1,6 +1,8 @@
 /**
- * Centralized physics constants and verification body parameters.
+ * Centralized physics constants and arena collider dimensions.
  * Kept strictly independent of Three.js and browser DOM APIs.
+ *
+ * Arena dimensions match the visual stadium (60m x 96m pitch, 9m walls, 16m x 6m x 5m goals).
  */
 export const PHYSICS_CONFIG = Object.freeze({
   fixedTimeStep: 1 / 60,
@@ -18,11 +20,20 @@ export const PHYSICS_CONFIG = Object.freeze({
     angularDamping: 0.05,
   }),
   ground: Object.freeze({
-    width: 120,
-    depth: 80,
+    width: 60,
+    depth: 96,
     thickness: 1,
     friction: 0.85,
     restitution: 0.25,
+  }),
+  arena: Object.freeze({
+    wallHeight: 9,
+    wallThickness: 0.4,
+    wallFriction: 0.3,
+    wallRestitution: 0.65,
+    goalWidth: 16,
+    goalHeight: 6,
+    goalDepth: 5,
   }),
   testObject: Object.freeze({
     halfExtents: Object.freeze({ x: 0.75, y: 0.75, z: 0.75 }),

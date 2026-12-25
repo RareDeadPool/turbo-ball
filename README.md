@@ -1,8 +1,8 @@
 # TurboBall
 
-Engineering foundation for **TurboBall**, a browser-based 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js, and Rapier 3D physics.
+Browser-based 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js, and Rapier 3D physics.
 
-> **Status:** Architecture foundation only. This repository currently renders a temporary ground plane, verification grid, baseline lighting, and a falling/tumbling test box driven by Rapier 3D. Cars, ball, goals, match logic, and final stadium visuals are not yet implemented.
+> **Status:** Engineering foundation (`v0.2.0`) with Claude's stadium visuals integrated — full `60 × 96 m` pitch, goals and nets, perimeter boards/glass, stands, canopies, overhead arch trusses, floodlight towers, daytime lighting, goal celebration effects, orbit/chase camera toggle, and matching static Rapier arena colliders. A temporary falling test box verifies physics updates; cars, ball, scoring, and match logic are not yet implemented.
 
 ## Tech Stack
 
@@ -21,7 +21,12 @@ npm run dev
 
 Open the local URL printed by Vite (default: `http://localhost:5173`).
 
-Press **`R`** to drop the temporary physics verification box again.
+### Controls
+
+- **Drag / Scroll:** Orbit and zoom around the stadium
+- **`C`:** Toggle arena-clamped chase camera preview
+- **`G`:** Trigger alternating goal celebration effect (`+Z` teal / `-Z` coral)
+- **`R`:** Drop the temporary physics verification box again
 
 ## Scripts
 

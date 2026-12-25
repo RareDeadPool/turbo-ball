@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /**
- * Owns the primary PerspectiveCamera and viewport aspect updates.
- * Kept decoupled from gameplay entities; future follow/broadcast modes can drive
- * setPose() or update() without coupling physics or match state to Three.js.
+ * Owns the primary PerspectiveCamera, viewport aspect updates, and optional OrbitControls
+ * for inspecting the stadium while driving/chase modes are inactive.
  */
 export class Camera {
   constructor(config) {
     this.config = config;
+    this.controls = null;
 
     this.instance = new THREE.PerspectiveCamera(
       config.fov,
@@ -22,16 +23,32 @@ export class Camera {
       config.initialTarget.z,
     );
 
-    this.instance.position.set(
-      config.initialPosition.x,
-      config.initialPosition.y,
-      config.initialPosition.z,
-    );
-    this.instance.lookAt(this.target);
+    this.resetPose();
   }
 
   getCamera() {
     return this.instance;
+  }
+
+  attachOrbitControls(domElement) {
+    if (!domElement || !this.config.orbit?.enabled || this.controls) {
+      return;
+    }
+
+    this.controls = new OrbitControls(this.instance, domElement);
+    this.controls.enableDamping = this.config.orbit.enableDamping ?? true;
+    this.controls.dampingFactor = this.config.orbit.dampingFactor ?? 0.08;
+    this.controls.maxPolarAngle = this.config.orbit.maxPolarAngle ?? Math.PI / 2.1;
+    this.controls.minDistance = this.config.orbit.minDistance ?? 8;
+    this.controls.maxDistance = this.config.orbit.maxDistance ?? 220;
+    this.controls.target.copy(this.target);
+    this.controls.update();
+  }
+
+  setOrbitEnabled(enabled) {
+    if (this.controls) {
+      this.controls.enabled = enabled;
+    }
   }
 
   setPose(position, target) {
@@ -40,8 +57,18 @@ export class Camera {
     }
     if (target) {
       this.target.set(target.x, target.y, target.z);
+      if (this.controls) {
+        this.controls.target.copy(this.target);
+      }
     }
     this.instance.lookAt(this.target);
+    if (this.controls) {
+      this.controls.update();
+    }
+  }
+
+  resetPose() {
+    this.setPose(this.config.initialPosition, this.config.initialTarget);
   }
 
   resize({ aspect }) {
@@ -50,10 +77,15 @@ export class Camera {
   }
 
   update(_dt) {
-    // Reserved for camera behaviors (follow cam, ball cam, transitions).
+    if (this.controls && this.controls.enabled) {
+      this.controls.update();
+    }
   }
 
   dispose() {
-    // PerspectiveCamera allocates no GPU resources that require explicit disposal.
+    if (this.controls) {
+      this.controls.dispose();
+      this.controls = null;
+    }
   }
 }
