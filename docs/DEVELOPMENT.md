@@ -1,32 +1,29 @@
-# Development Guide — TurboBall Metro Dome (`v0.3.0`)
+# Development Guide — TurboBall (`v0.4.0`)
 
 ## Commands
 
 ```bash
-npm install      # Install dependencies
-npm run dev      # Start Vite dev server (default http://localhost:5173)
-npm run build    # Build production bundle into dist/
-npm run preview  # Serve production build locally
+npm install
+npm run dev      # Vite dev server (default http://localhost:5173)
+npm run build    # Production bundle into dist/
+npm run preview  # Serve built bundle locally
 ```
 
-## Dependencies
+## Runtime Shortcuts
 
-- `three` `^0.188.0` (including `OrbitControls`)
-- `@dimforge/rapier3d-compat` `^0.21.0` (inlined base64 WASM — zero extra Vite plugins)
-- `vite` `^8.4.6` (devDependency)
+- `WASD` / Arrows: drive, steer, air pitch/yaw
+- `Shift`: boost · `E`: jump · `Q`/`Z`: air roll · `Space`: drift
+- `C`: camera mode (`Chase` / `Overview` / `Orbit`) · `V`: `Ball Cam` / `Car Cam`
+- `P`: cycle quality preset (`Low` / `Medium` / `High`) · `M`: toggle audio mute
+- `B`: test-kick ball · `G`: goal burst · `R`: reset kickoff
 
-## Key Rules
+## Dev Inspection
 
-- JavaScript ES Modules only; no TypeScript or UI frameworks.
+In dev mode (`import.meta.env.DEV`), `window.__TURBOBALL__.getDebugState()` returns FPS, active `quality` preset, `drawCalls`, `bodyCount`, `colliderCount`, `arenaTriangles`, `cameraMode`, `ballCam`, `match`, `ball`, and `playerCar` (including `lateralSlip`, live 4-wheel `wheels` compressions, `grounded`, and `surfaceNormal`).
+
+## Engineering Notes
+
 - Keep `src/physics/` and `src/vehicles/CarController.js` free of `three` and DOM imports.
-- All arena dimensions come from `PHYSICS_CONFIG.arena` in [PhysicsConfig.js](file:///c:/Users/Aditya%20Sawant/Documents/turboball/src/physics/PhysicsConfig.js).
-- Use `THREE.PCFShadowMap` (not removed `THREE.PCFSoftShadowMap` in Three.js `0.188`).
-- Reuse [disposeObject.js](file:///c:/Users/Aditya%20Sawant/Documents/turboball/src/utils/disposeObject.js) for all GPU teardown.
-- Original TurboBall assets/branding only — no proprietary Rocket League logos or third-party assets.
-
-## Controls & Debugging
-
-- `WASD` / Arrows: drive & steer; `Shift`: boost; `E`: jump; `Space`: powerslide
-- `C`: cycle `Chase` / `Overview` / `Orbit`; `V`: toggle `Ball Cam` / `Car Cam`
-- `B`: test kick ball toward Orange goal; `G`: trigger goal celebration burst; `R`: reset kickoff
-- In dev mode (`import.meta.env.DEV`), `window.__TURBOBALL__.getDebugState()` returns FPS, camera mode, match scores, boost pad counts, arena triangle count, ball state, player car state (including `grounded` and `surfaceNormal`), and input snapshot.
+- Colour maps use `THREE.SRGBColorSpace`; normal & roughness maps use `THREE.NoColorSpace`.
+- `CarModel` caches shared geometries/materials across Blue and Orange cars; call `disposeSharedCarAssets()` only on full teardown (already wired in `Game.dispose()`).
+- Three.js `0.188` requires `THREE.PCFShadowMap` (`PCFSoftShadowMap` was removed).

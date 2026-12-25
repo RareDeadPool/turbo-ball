@@ -1,18 +1,15 @@
 /**
- * Minimal arcade scoreboard & diagnostic HUD overlay.
- * Kept strictly decoupled from Three.js and Rapier; receives plain data snapshots.
+ * Compact arcade scoreboard, telemetry pill & boost gauge HUD.
+ * Decoupled from Three.js and Rapier; receives plain data snapshots.
  */
 export class HUD {
   constructor(container) {
-    if (!container) {
-      throw new Error('HUD requires a valid container element.');
-    }
+    if (!container) throw new Error('HUD requires a valid container element.');
 
     this.container = container;
     this.root = document.createElement('div');
     this.root.className = 'hud-layer';
 
-    // Top-center compact scoreboard banner
     const scoreBar = document.createElement('div');
     scoreBar.className = 'scoreboard';
 
@@ -30,7 +27,6 @@ export class HUD {
 
     scoreBar.append(this._blueScoreEl, titleEl, this._orangeScoreEl);
 
-    // Compact top-left diagnostics pill
     const diag = document.createElement('aside');
     diag.className = 'hud';
     diag.setAttribute('aria-label', 'TurboBall diagnostics');
@@ -42,18 +38,18 @@ export class HUD {
     const list = document.createElement('dl');
     list.className = 'hud-metrics';
     this._fpsValue = this._addMetric(list, 'FPS');
+    this._qualityValue = this._addMetric(list, 'Quality');
+    this._drawsValue = this._addMetric(list, 'Draws');
     this._cameraValue = this._addMetric(list, 'Camera');
     this._speedValue = this._addMetric(list, 'Speed');
     this._surfaceValue = this._addMetric(list, 'Surface');
-    this._stepsValue = this._addMetric(list, 'Physics');
 
     const hint = document.createElement('div');
     hint.className = 'hud-hint';
-    hint.textContent = 'WASD drive · Shift boost · E jump · Space slide · C cam · V ball cam · B kick · R reset';
+    hint.textContent = 'WASD drive · Shift boost · E jump · Q/Z roll · Space drift · C cam · V ball cam · P quality · M audio · B kick · R reset';
 
     diag.append(this.statusEl, list, hint);
 
-    // Bottom-right arcade boost meter
     const boostWrap = document.createElement('div');
     boostWrap.className = 'boost-meter';
     const boostLabel = document.createElement('div');
@@ -77,7 +73,7 @@ export class HUD {
     this.statusEl.textContent = text;
   }
 
-  update({ fps, scores, boost, carSpeed, grounded, cameraMode, fixedStepCount }) {
+  update({ fps, scores, boost, carSpeed, grounded, cameraMode, qualityLabel, drawCalls }) {
     this._fpsValue.textContent = fps.toFixed(0);
     if (scores) {
       this._blueScoreEl.textContent = String(scores.blue);
@@ -88,10 +84,9 @@ export class HUD {
     this._boostFill.style.width = `${clampedBoost}%`;
     this._speedValue.textContent = `${(carSpeed * 3.6).toFixed(0)} km/h`;
     this._surfaceValue.textContent = grounded ? 'Grounded' : 'Airborne';
-    if (cameraMode) {
-      this._cameraValue.textContent = cameraMode;
-    }
-    this._stepsValue.textContent = `${fixedStepCount}`;
+    if (cameraMode) this._cameraValue.textContent = cameraMode;
+    if (qualityLabel) this._qualityValue.textContent = qualityLabel;
+    if (Number.isFinite(drawCalls)) this._drawsValue.textContent = String(drawCalls);
   }
 
   dispose() {

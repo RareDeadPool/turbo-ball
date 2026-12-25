@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { buildArenaGeometry, getBoostPadSpecs } from '../physics/ArenaGeometry.js';
 import {
   createPitchTexture,
-  createCarbonHexTexture,
   createLedRibbonTexture,
   createJumbotronTexture,
   drawJumbotronContents,
 } from './ArenaTextures.js';
+import {
+  createTurfDetailMaps,
+  createCarbonHexPBR,
+  createConcretePBR,
+  createBrushedMetalPBR,
+} from './PBRTextures.js';
 import { createMaterials, createBoxFactory, disposeTree } from './Materials.js';
 import { buildArenaShell } from './ArenaShell.js';
 import { buildArenaStructures } from './ArenaStructures.js';
@@ -14,9 +19,8 @@ import { CitySkyline } from './CitySkyline.js';
 import { BoostPads } from './BoostPads.js';
 
 /**
- * Metro Dome complete stadium orchestrator.
- * Reuses ArenaGeometry directly from PHYSICS_CONFIG.arena so visual ramps, corners,
- * goals, walls, and boost pads align millimeter-for-millimeter with Rapier colliders.
+ * Metro Dome stadium orchestrator with full paired PBR material maps
+ * (albedo + normal + roughness), batched instanced architecture, and sculpted crowd silhouettes.
  */
 export class Stadium {
   constructor(
@@ -30,9 +34,23 @@ export class Stadium {
     this.group.name = 'metro-dome-stadium';
 
     const aniso = config.quality?.anisotropy ?? 8;
+    const turfDetail = createTurfDetailMaps(aniso);
+    const carbonPBR = createCarbonHexPBR(aniso);
+    const concretePBR = createConcretePBR(Math.max(2, aniso * 0.5));
+    const metalPBR = createBrushedMetalPBR(aniso);
+
     this.textures = {
       pitch: createPitchTexture(config.arena, config.colors, aniso),
-      carbon: createCarbonHexTexture(aniso),
+      turfNormal: turfDetail.normalMap,
+      turfRoughness: turfDetail.roughnessMap,
+      carbonMap: carbonPBR.map,
+      carbonNormal: carbonPBR.normalMap,
+      carbonRoughness: carbonPBR.roughnessMap,
+      concreteMap: concretePBR.map,
+      concreteNormal: concretePBR.normalMap,
+      concreteRoughness: concretePBR.roughnessMap,
+      metalNormal: metalPBR.normalMap,
+      metalRoughness: metalPBR.roughnessMap,
       ledRibbon: createLedRibbonTexture(aniso),
       jumbotron: createJumbotronTexture(0, 0, aniso),
     };
@@ -82,7 +100,7 @@ export class Stadium {
   update(dt) {
     this._ledScrollElapsed += dt;
     if (this.textures.ledRibbon) {
-      this.textures.ledRibbon.offset.x = (this._ledScrollElapsed * 0.045) % 1;
+      this.textures.ledRibbon.offset.x = (this._ledScrollElapsed * 0.042) % 1;
     }
     this.skyline.update(dt);
     this.boostPads.update(dt);

@@ -1,67 +1,49 @@
-# Agent Handoff — TurboBall Metro Dome (`v0.3.0`)
+# Agent Handoff — TurboBall (`v0.4.0`)
 
-This document reflects the **actual implemented codebase** after directly building the **Metro Dome** arena inside the existing TurboBall repository (the previously referenced Claude standalone Metro Dome package was unavailable; the earlier `turboball-visuals` package at commit `65393fb` is tagged as `checkpoint/pre-metro-dome`).
-
----
-
-## 1. Summary of Integration Decisions
-
-1. **Preserved existing foundation:** Kept Vite `8.4.6`, Three.js `0.188.0`, `@dimforge/rapier3d-compat` `0.21.0`, `Game.js`, `GameLoop.js`, `Renderer.js`, `SceneManager.js`, `ResizeManager.js`, `InputManager.js`, and `disposeObject.js`. No duplicate physics world or standalone demo loop was created.
-2. **Single-source-of-truth arena geometry:** Created pure-JS [ArenaGeometry.js](file:///c:/Users/Aditya%20Sawant/Documents/turboball/src/physics/ArenaGeometry.js) generating both the watertight inward-oriented Rapier trimesh (`3,264` triangles) and matching Three.js visual sub-meshes (turf floor, dark carbon curved ramps, glass upper walls/dome, recessed goal tunnels).
-3. **Dimensions aligned to spec:** `64 × 100 × 24 m` enclosed arena, `12 m` rounded horizontal corners, `5.5 m` concave driveable floor cove, `6.0 m` ceiling cove, `18 × 9 × 9 m` recessed tunnel goals at `z = ±50..±59`, `2.0 m` ball radius, `4 × 2 × 1.4 m` vehicles.
-4. **Original branding & golden-hour daytime visual direction:** Inspired by the uploaded DFH Stadium (Daytime) reference composition, using original TurboBall branding (`TURBOBALL`, `METRO DOME`, `APEX DRIVE`, `VOLT ARENA`), hazy golden-amber sky shader, towering glass skyscrapers, Blue (`#1b8cff`) vs Orange (`#f57a1f`) accents, geometric hex-overlay turf, continuous glowing hexagonal safety mesh, scrolling LED ribbon boards, twin live-score jumbotrons, feather flags, hanging pennants, 3-tier instanced spectator crowds, sweeping roof arches, and original midfield sculptural monuments.
-5. **Removed superseded modules:** Deleted old flat-box `src/scene/Field.js` and `src/scene/Goals.js` so there is no dead/duplicated arena code.
-6. **Real physics entities & sensors:** Implemented modular `src/vehicles/` (`Car.js`, `CarController.js`) and `src/gameplay/` (`Ball.js`, `Goal.js`, `Match.js`) running inside the single existing Rapier `PhysicsWorld` with `EventQueue(true)`.
-7. **Procedural IBL without external HDRs:** `Lighting.js` bakes a lightweight `PMREMGenerator` environment map from the arena sky palette for crisp glass, steel, car, and ball reflections.
-8. **Input ergonomics:** `InputManager.js` now calls `event.preventDefault()` on `Space` and Arrow keys outside editable elements.
+This document records the **actual implemented `v0.4.0` visual, rendering, physics, particle, and audio upgrade**. Prior checkpoints are tagged at `checkpoint/pre-aaa-upgrade` (`b6dcaad`) and `checkpoint/pre-metro-dome` (`65393fb`).
 
 ---
 
-## 2. Implemented Module Map
+## 1. Key Changes in `v0.4.0`
 
-- **Physics (pure JS, zero Three.js/DOM):**
-  - `src/physics/PhysicsConfig.js` — arena, ball, vehicle, boost pad & spawn constants.
-  - `src/physics/ArenaGeometry.js` — curved bowl trimesh, goal tunnel geometry, exact flat-top honeycomb hex cage, goal sensor specs, 34 boost pad specs.
-  - `src/physics/PhysicsWorld.js` — single Rapier world, `createArenaTrimesh()`, `createSensorBox()`, `createSensorCylinder()`, `createDynamicSphere()`, `castRay()`, `drainSensorEvents()`.
-- **Scene & Effects:**
-  - `src/scene/ArenaTextures.js` — procedural turf/hex, carbon hex, LED ribbon, live jumbotron, ball, skyscraper facade textures + sky dome GLSL shader.
-  - `src/scene/Materials.js` — shared PBR material library.
-  - `src/scene/ArenaShell.js` — curved floor/ramp/glass/goal meshes, hex wireframe cage, rounded-arch goal portals, tunnel ribs, rear louvers/nets, interior goal lights.
-  - `src/scene/ArenaStructures.js` — 3-tier stands, instanced multicoloured crowd, LED ribbons, flags, corner truss towers, sweeping arches, midfield monuments, floodlight towers, overhead light bars, pennants, live-score jumbotrons.
-  - `src/scene/CitySkyline.js` — sky dome, distant ground disc, glass skyscrapers with stepped crowns & blinking red aviation beacons.
-  - `src/scene/BoostPads.js` — 6 large orb pads + 28 small hex floor pads driven by `Match` active/cooldown state.
-  - `src/scene/Lighting.js` — hemisphere, directional sunlit shadows, cool bounce rim light, corner floodlights, procedural `PMREMGenerator` environment.
-  - `src/scene/Stadium.js` — visual orchestrator exposing `group`, `floodlightAnchors`, `setBoostPadActive()`, `updateScoreboard()`, `update(dt)`, `dispose()`.
-  - `src/scene/Camera.js` & `src/scene/GameCamera.js` — `Chase` (`Ball Cam` / `Car Cam`), `Overview`, and `Orbit` modes.
-  - `src/effects/GoalEffects.js` — goal flash light + expanding shockwave ring.
-- **Vehicles & Gameplay:**
-  - `src/vehicles/Car.js` — 3D arcade coupe mesh (spinning/steering wheels, headlights/taillights, boost flames) + dynamic Rapier box body.
-  - `src/vehicles/CarController.js` — dual-ray surface-normal suspension, curved wall/corner driving, tangential slope gravity, boost, jump, powerslide, and safe ceiling/wall detachment when stalled.
-  - `src/gameplay/Ball.js` — CCD dynamic sphere (`r = 2.0 m`).
-  - `src/gameplay/Goal.js` — latched ball-only non-blocking sensor volume.
-  - `src/gameplay/Match.js` — scoring, boost pad cooldowns/respawn, post-goal kickoff reset timer.
-- **Core & UI:** `src/core/Config.js`, `src/core/Game.js`, `src/ui/HUD.js`, `styles/main.css`.
+- **Rendering & Post-Processing:**
+  - `src/engine/QualitySettings.js` (`Low` / `Medium` / `High`, cycled live with `P`).
+  - `src/engine/PostProcessing.js` (`EffectComposer`, `RenderPass`, restrained `UnrealBloomPass` threshold `0.95` / strength `0.2`, linear golden-hour `ColorGradeVignetteShader`, `OutputPass`, `SMAAPass` on `High`; bypassed cleanly on `Low`).
+  - `src/scene/PBRTextures.js` (procedural albedo + Sobel tangent-space `normalMap` + `roughnessMap` for turf, carbon-hex ramps, concrete, tyre tread, and brushed metal).
+  - `src/scene/Materials.js` upgraded with paired PBR maps and `MeshPhysicalMaterial` clearcoat/glass responses.
+- **Custom 3D Assets (non-blockout):**
+  - `src/vehicles/CarModel.js` — sculpted beveled `ExtrudeGeometry` Aero Coupe (`10,400` tris), cockpit interior (dashboard, bucket seats, steering wheel), airfoil rear wing, rear diffuser strakes, fender flare arches, `LatheGeometry` treaded tyres + deep-dish 10-spoke alloy rims, fixed calipers + spinning rotors, wishbone suspension arms, coil-over dampers, LED headlights/brake/reverse lights, and dual fluted exhaust nozzles with layered plasma boost flames.
+  - `src/gameplay/BallModel.js` — 32-panel truncated-icosahedron Goldberg sports ball (`20` brushed titanium hexagons + `12` dark anodized pentagons over recessed carbon core & glowing seam rings, `4,068` tris), decoupled from the spherical Rapier collider (`r = 2.0 m`).
+  - `src/scene/ArenaStructures.js`, `src/scene/ArenaShell.js`, `src/scene/CitySkyline.js` — sculpted human-silhouette `InstancedMesh` crowd, contoured stadium bucket seats, double-chord roof arches with truss webbing, layered recessed goal portals with coping plinths & tunnel light strips, batched steel stanchions/towers/skyscrapers (`688` meshes + `12` `InstancedMesh`es, `5,801` total instances).
+- **4-Wheel Suspension Physics:**
+  - `src/vehicles/CarController.js` upgraded to per-wheel raycast suspension (`FL/FR/RL/RR`, `F = kx + cv`), live visual suspension compression & steering/spin, chassis pitch/roll, powerslide drift slip, tangential slope gravity, full air pitch/yaw/roll (`Q/Z` roll), landing detection, and safe wall/ceiling stall detachment.
+- **Particles & Procedural Audio:**
+  - `src/effects/ParticleSystem.js` — pooled single-draw-call `InstancedMesh` particle engine (`420` slots) triggered strictly by boost, drift, landing, ball impacts, high-speed ball trails, and goal bursts.
+  - `src/audio/AudioManager.js` — zero-dependency procedural Web Audio synthesizer (engine RPM, boost jet, drift screech, impact thumps, jump pop, boost pickup chime, goal horn; mute via `M`).
 
 ---
 
-## 3. Verification Results (`v0.3.0`)
+## 2. Verification Results (`v0.4.0`)
 
-- **Production build (`npm run build`):** Passed cleanly in `558 ms` (`37` modules transformed, zero errors/warnings).
-- **Arena topology audit (Node ESM):** `3,264` triangles, `0` NaNs, `0` degenerate triangles; exact bounds `x ∈ [-32, +32]`, `y ∈ [0, 24]`, `z ∈ [-59, +59]`; hex cage vertices: `blue: 520`, `orange: 522`, `neutral: 60`.
-- **Wall climb, ceiling detach & floor return (`CarController` + Rapier):**
-  - Climbed `+X` curved ramp onto vertical wall (`maxCarX: 31.44`, `nx: -1.00`, `y: 7.66` at `t=2.5s`).
-  - Reached upper ceiling cove (`y: 19.14`, `ny: -0.37` at `t=3.5s`), detached cleanly (`grounded: false`) once momentum dropped, fell under gravity, and landed back on the curved cove floor (`x: 26.60`, `y: 0.84`, `ny: 0.97`, `grounded: true`).
-- **Rounded corner traversal:** Drove diagonally through `(+X, -Z)` corner (`cMaxX: 31.03`, `cMinZ: -42.83`, `cMaxY: 19.29`, `cEscaped: false`).
-- **Ball containment & goal sensor:** Ceiling bounce `maxBallY: 22.30` (below `24 m` roof), side bounce `maxBallX: 30.01` (`32 - 2`), goal tunnel back bounce `minBallZ: -57.05` (`-59 + 2`). Scoring triggered **once** (`goalEvents: 1`, `scores: { blue: 1, orange: 0 }`). Car entering `-Z` goal (`z = -55.87`) produced **`carGoalEvents: 0`**.
-- **Boost pad sensors:** All `34` pads registered (`6` large + `28` small); driving pickup fired callbacks, decremented active count (`30` remaining after side drive + small pad check), and respawned all `34` after cooldown.
+- **Production build (`npm run build`):** Passed cleanly in `527 ms` (`57` modules transformed, zero errors/warnings; `dist/assets/index-hripJQwO.js` `5,150.33 kB` / `1,903.54 kB` gzipped).
+- **Asset & scene-graph audit (Node ESM):**
+  - Stadium: `688` non-instanced meshes (down from `1,010`) + `12` `InstancedMesh`es (`5,801` sculpted instances).
+  - Car: `10,400` tris (`~4.08 × 2.27 × 1.7 m` excluding hidden flame cones).
+  - Ball: `35` sub-meshes (`32` beveled armor panels + core + `2` glowing rings), `4,068` tris, exact `3.99 × 3.99 × 3.95 m` bounds matching `r = 2.0 m` sphere collider.
+  - Full `dispose()` teardown (including `disposeSharedCarAssets()`) completed with zero errors.
+- **4-Wheel Suspension & Gameplay Physics (Node ESM):**
+  - Straight `+X` curved wall climb (`4WHEEL_WALL_CLIMB_V2`): `maxX: 31.45`, `maxY: 7.01`, `minNx: -1.000`, returned cleanly down off the wall (`endX: 29.62`, `endY: 2.37`, `endGrounded: true`).
+  - Independent wheel compressions verified on ramp (`[-0.05, -0.09, -0.11, -0.08]`), `landings: 1`, `maxSlip: 19.77`.
+  - Corner traversal (`x: 30.75, z: -44.75, y: 7.51, escaped: false`).
+  - Ball goal entry (`goalEvents: 1`, `scores: { blue: 1, orange: 0 }`).
+  - Boost pads (`boostEvents: 4` on drive sweep).
 
 ---
 
-## 4. Remaining Limitations / Next Steps
+## 3. Remaining Limitations
 
-1. **Live Chrome visual & console inspection:** Automated browser subagent verification was previously blocked because Chrome remote debugging (`DevToolsActivePort`) was unavailable on this machine. Visually confirm lighting balance, hex cage opacity, goal framing, and FPS in your desktop browser at the running Vite URL.
-2. **Opponent car AI:** `opponentCar` (`car-orange`) is spawned as a physical vehicle stand-in at kickoff (`z = -34`) with no AI controller yet.
-3. **Aerial pitch/roll & dodge flips:** `CarController` supports jump, wall/ceiling driving, boost, powerslide, and gentle air yaw, but does not yet implement double-jumps, flips, or full manual air pitch/roll.
-4. **Audio & particle polish:** No Web Audio SFX (engine, boost, ball bounce, goal horn) or boost/goal particle emitters yet.
-5. **Bundle size:** `@dimforge/rapier3d-compat` inlines WASM as base64 (`~5.01 MB` minified / `~1.84 MB` gzipped).
-6. **Scoreboard/reset polish:** After `goalResetDelay` (`2.4 s`), kickoff resets entities and boost pads automatically; manual score reset or match countdown clock is not yet implemented.
+1. **Live Chrome visual screenshot review & console check:** Still pending user browser access because automated Chrome remote debugging (`DevToolsActivePort`) was unavailable in earlier checks.
+2. **External GLTF models:** No `blender` CLI is installed locally, so vehicle and ball are custom procedural `BufferGeometry`/`ExtrudeGeometry`/`LatheGeometry` assets rather than artist-authored `.glb` meshes.
+3. **Opponent AI:** `car-orange` (`opponentCar`) has full physics & sculpted geometry but no AI controller yet.
+4. **Dodge flips / match clock:** Full air pitch/yaw/roll is implemented, but double-jump dodge flips and a match countdown timer are not yet added.
+5. **Web Audio autoplay:** Browser audio unlocks cleanly after the first click or keypress.

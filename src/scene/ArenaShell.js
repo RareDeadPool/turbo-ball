@@ -19,37 +19,36 @@ function buildHexLines(segments, material, name) {
 }
 
 /**
- * Builds the visible Metro Dome playable shell directly from ArenaGeometry data:
- * - Geometric turf playing surface (flat center)
- * - Dark carbon-weave curved driveable perimeter ramps & rounded corners
- * - Transparent glass upper enclosure & overhead dome
- * - Glowing hexagonal wireframe safety mesh (blue / neutral / orange)
- * - Recessed tunnel goals with rounded-arch metallic frames, interior ribs, lighting & rear nets
+ * Builds the playable Metro Dome shell directly from ArenaGeometry data:
+ * - Paired PBR turf floor & beveled carbon-hex driveable curved ramps/corners
+ * - Reflective physical glass upper enclosure & dome ceiling
+ * - Exact honeycomb glowing hexagonal safety mesh
+ * - Layered architectural recessed tunnel goals with reinforced anchor brackets,
+ *   curved/ribbed interior frames, louvers, fine netting & interior lights
  */
 export function buildArenaShell(arenaData, materials, box) {
   const group = new THREE.Group();
   group.name = 'arena-shell';
   const { arena } = arenaData;
-  const halfW = arena.width * 0.5;
   const halfL = arena.length * 0.5;
   const halfGW = arena.goalWidth * 0.5;
   const goalH = arena.goalHeight;
   const goalD = arena.goalDepth;
 
-  // 1. Flat geometric arcade turf floor
+  // 1. Flat geometric arcade turf floor with grass micro-normal & roughness maps
   const floorMesh = new THREE.Mesh(toBufferGeometry(arenaData.floor), materials.pitch);
   floorMesh.name = 'arena-turf-floor';
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
 
-  // 2. Curved driveable perimeter ramps & rounded corners (continuous single surface)
+  // 2. Curved driveable perimeter ramps & corners (embossed carbon hex normal/roughness)
   const rampMesh = new THREE.Mesh(toBufferGeometry(arenaData.ramp), materials.ramp);
   rampMesh.name = 'arena-curved-ramps';
   rampMesh.receiveShadow = true;
   rampMesh.castShadow = false;
   group.add(rampMesh);
 
-  // 3. Recessed goal floors & metallic tunnel interiors
+  // 3. Recessed goal floors & metallic tunnel cladding
   const goalFloorMesh = new THREE.Mesh(toBufferGeometry(arenaData.goalFloor), materials.goalFloor);
   goalFloorMesh.name = 'arena-goal-floors';
   goalFloorMesh.receiveShadow = true;
@@ -63,7 +62,7 @@ export function buildArenaShell(arenaData, materials, box) {
   goalInteriorMesh.receiveShadow = true;
   group.add(goalInteriorMesh);
 
-  // 4. Transparent upper glass walls & domed ceiling (render after opaque geometry)
+  // 4. Reflective transparent glass enclosure
   const glassMesh = new THREE.Mesh(toBufferGeometry(arenaData.glass), materials.glass);
   glassMesh.name = 'arena-glass-enclosure';
   glassMesh.renderOrder = 2;
@@ -78,14 +77,13 @@ export function buildArenaShell(arenaData, materials, box) {
   hexGroup.add(buildHexLines(hexData.neutral, materials.hexNeutral, 'hex-cage-neutral'));
   group.add(hexGroup);
 
-  // 6. Glowing perimeter base seam ring right at the wall/ramp top edge (y = floorCurveRadius)
+  // 6. Machined perimeter coping rail + glowing accent seam right at ramp-to-glass border
   const stations = arenaData.stations;
   for (let i = 0; i < stations.length; i++) {
     const a = stations[i];
     const b = stations[(i + 1) % stations.length];
     const midZ = (a.pz + b.pz) * 0.5;
     const midX = (a.px + b.px) * 0.5;
-    // Skip seam bar right across the open goal mouth
     if (a.tag === 'end' && b.tag === 'end' && Math.abs(midX) < halfGW - 0.1) {
       continue;
     }
@@ -94,10 +92,20 @@ export function buildArenaShell(arenaData, materials, box) {
     const mat =
       midZ > 2.5 ? materials.teamBlue : midZ < -2.5 ? materials.teamOrange : materials.frame;
 
+    const coping = box(
+      group,
+      [0.42, 0.34, segLen + 0.12],
+      [midX - (a.nx + b.nx) * 0.08, arena.floorCurveRadius + 0.08, midZ - (a.nz + b.nz) * 0.08],
+      materials.steel,
+      false,
+      true,
+    );
+    coping.rotation.y = angle;
+
     const strip = box(
       group,
-      [0.24, 0.22, segLen + 0.08],
-      [midX - (a.nx + b.nx) * 0.06, arena.floorCurveRadius + 0.12, midZ - (a.nz + b.nz) * 0.06],
+      [0.16, 0.14, segLen + 0.08],
+      [midX + (a.nx + b.nx) * 0.04, arena.floorCurveRadius + 0.22, midZ + (a.nz + b.nz) * 0.04],
       mat,
       false,
       false,
@@ -105,7 +113,7 @@ export function buildArenaShell(arenaData, materials, box) {
     strip.rotation.y = angle;
   }
 
-  // 7. Recessed tunnel goals: rounded arch steel frame, LED trim, structural ribs, rear netting & internal glow
+  // 7. Architectural recessed tunnel goals
   const goalLights = [];
   for (const end of [-1, 1]) {
     const goalGroup = new THREE.Group();
@@ -113,106 +121,116 @@ export function buildArenaShell(arenaData, materials, box) {
     const frontZ = end * halfL;
     const backZ = end * (halfL + goalD);
     const teamMat = end > 0 ? materials.teamBlue : materials.teamOrange;
-    const frameW = halfGW + 0.45;
-    const frameH = goalH + 0.45;
+    const teamSolid = end > 0 ? materials.teamBlueSolid : materials.teamOrangeSolid;
+    const frameW = halfGW + 0.5;
+    const frameH = goalH + 0.5;
 
-    // Rounded-top outer goal surround portal
-    const cornerR = 2.0;
+    const cornerR = 2.1;
     const makeArchCurve = (inset, zPos) => {
       const w = frameW - inset;
       const h = frameH - inset;
       const r = Math.min(cornerR, w * 0.25, h * 0.35);
       const path = new THREE.CurvePath();
       path.add(new THREE.LineCurve3(new THREE.Vector3(-w, 0, zPos), new THREE.Vector3(-w, h - r, zPos)));
-      const arcL = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(-w, h - r, zPos),
-        new THREE.Vector3(-w, h, zPos),
-        new THREE.Vector3(-w + r, h, zPos),
+      path.add(
+        new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(-w, h - r, zPos),
+          new THREE.Vector3(-w, h, zPos),
+          new THREE.Vector3(-w + r, h, zPos),
+        ),
       );
-      path.add(arcL);
       path.add(new THREE.LineCurve3(new THREE.Vector3(-w + r, h, zPos), new THREE.Vector3(w - r, h, zPos)));
-      const arcR = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(w - r, h, zPos),
-        new THREE.Vector3(w, h, zPos),
-        new THREE.Vector3(w, h - r, zPos),
+      path.add(
+        new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(w - r, h, zPos),
+          new THREE.Vector3(w, h, zPos),
+          new THREE.Vector3(w, h - r, zPos),
+        ),
       );
-      path.add(arcR);
       path.add(new THREE.LineCurve3(new THREE.Vector3(w, h - r, zPos), new THREE.Vector3(w, 0, zPos)));
       return path;
     };
 
-    // Main outer structural steel portal
+    // Multi-layer outer collar, brushed metallic bezel, team trim shroud & recessed inner LED tube
     const outerPortal = new THREE.Mesh(
-      new THREE.TubeGeometry(makeArchCurve(-0.15, frontZ + end * 0.28), 44, 0.52, 10, false),
+      new THREE.TubeGeometry(makeArchCurve(-0.28, frontZ + end * 0.32), 56, 0.58, 14, false),
       materials.steel,
     );
     outerPortal.castShadow = true;
+    outerPortal.receiveShadow = true;
     goalGroup.add(outerPortal);
 
-    // Bright metallic trim arch
+    const shroudPortal = new THREE.Mesh(
+      new THREE.TubeGeometry(makeArchCurve(0.06, frontZ + end * 0.14), 56, 0.34, 12, false),
+      teamSolid,
+    );
+    shroudPortal.castShadow = true;
+    goalGroup.add(shroudPortal);
+
     const trimPortal = new THREE.Mesh(
-      new THREE.TubeGeometry(makeArchCurve(0.28, frontZ + end * 0.08), 44, 0.22, 8, false),
+      new THREE.TubeGeometry(makeArchCurve(0.32, frontZ + end * 0.05), 56, 0.2, 10, false),
       materials.frame,
     );
     goalGroup.add(trimPortal);
 
-    // Glowing team-color inner LED portal
     const ledPortal = new THREE.Mesh(
-      new THREE.TubeGeometry(makeArchCurve(0.45, frontZ + end * 0.22), 44, 0.14, 8, false),
+      new THREE.TubeGeometry(makeArchCurve(0.46, frontZ + end * 0.2), 56, 0.12, 8, false),
       teamMat,
     );
     goalGroup.add(ledPortal);
 
-    // Twin corner warning beacons on top of each goal portal
+    // Base anchor gusset plinths where goal portal bolts to the floor
     for (const sx of [-1, 1]) {
-      box(goalGroup, [0.85, 0.55, 0.85], [sx * (halfGW - 1.2), goalH + 1.0, frontZ + end * 0.25], materials.steel);
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.45, 12), teamMat);
-      lamp.position.set(sx * (halfGW - 1.2), goalH + 1.48, frontZ + end * 0.25);
+      box(goalGroup, [1.25, 0.9, 1.35], [sx * (halfGW + 0.65), 0.45, frontZ + end * 0.45], materials.steel, true, true);
+      box(goalGroup, [1.35, 0.22, 1.45], [sx * (halfGW + 0.65), 0.11, frontZ + end * 0.45], materials.board, false, true);
+
+      // Top corner goal beacon pods
+      box(goalGroup, [1.0, 0.58, 1.0], [sx * (halfGW - 1.2), goalH + 1.08, frontZ + end * 0.28], materials.steel);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.22, 16), materials.frame);
+      collar.position.set(sx * (halfGW - 1.2), goalH + 1.42, frontZ + end * 0.28);
+      goalGroup.add(collar);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), teamMat);
+      lamp.position.set(sx * (halfGW - 1.2), goalH + 1.56, frontZ + end * 0.28);
       goalGroup.add(lamp);
     }
 
-    // Ribbed interior tunnel arches & side/roof panels for rich structural depth
+    // Internal tunnel structural ribs & ceiling light strip housings
     for (let k = 1; k <= 4; k++) {
       const zRib = frontZ + ((backZ - frontZ) * k) / 4.2;
       const rib = new THREE.Mesh(
-        new THREE.TubeGeometry(makeArchCurve(0.35, zRib), 32, 0.16, 6, false),
+        new THREE.TubeGeometry(makeArchCurve(0.34, zRib), 36, 0.18, 8, false),
         materials.steelLight,
       );
       goalGroup.add(rib);
     }
-
-    // Subtle dark rear shutter wall with horizontal structural louvers & net mesh in front
-    box(goalGroup, [arena.goalWidth, goalH, 0.35], [0, goalH * 0.5, backZ + end * 0.18], materials.concreteDark, false, true);
-    for (let y = 1.5; y < goalH; y += 1.5) {
-      box(goalGroup, [arena.goalWidth - 0.8, 0.22, 0.22], [0, y, backZ - end * 0.08], materials.steel, false, false);
+    for (const sx of [-4.5, 4.5]) {
+      box(goalGroup, [0.55, 0.14, goalD - 1.2], [sx, goalH - 0.12, frontZ + end * goalD * 0.5], materials.lamp, false, false);
     }
 
-    // Crisp translucent rear net line grid just inside the tunnel back wall
+    // Reinforced dark rear shutter wall with metallic horizontal acoustic louvers & front netting
+    box(goalGroup, [arena.goalWidth, goalH, 0.45], [0, goalH * 0.5, backZ + end * 0.22], materials.concreteDark, false, true);
+    for (let y = 1.25; y < goalH; y += 1.25) {
+      box(goalGroup, [arena.goalWidth - 0.6, 0.26, 0.28], [0, y, backZ - end * 0.08], materials.steel, false, false);
+    }
     const netPts = [];
     const netZ = backZ - end * 0.25;
-    for (let x = -halfGW; x <= halfGW; x += 0.9) {
+    for (let x = -halfGW; x <= halfGW; x += 0.75) {
       netPts.push(new THREE.Vector3(x, 0.05, netZ), new THREE.Vector3(x, goalH - 0.05, netZ));
     }
-    for (let y = 0.5; y <= goalH - 0.4; y += 0.9) {
+    for (let y = 0.45; y <= goalH - 0.35; y += 0.75) {
       netPts.push(new THREE.Vector3(-halfGW, y, netZ), new THREE.Vector3(halfGW, y, netZ));
     }
     goalGroup.add(
       new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(netPts), materials.net),
     );
 
-    // Subtle internal glowing side floor strips leading into the tunnel
+    // Subtle internal glowing side floor tracks
     for (const sx of [-1, 1]) {
-      box(goalGroup, [0.22, 0.06, goalD - 0.4], [sx * (halfGW - 0.25), 0.04, frontZ + end * goalD * 0.5], teamMat, false, false);
+      box(goalGroup, [0.22, 0.05, goalD - 0.3], [sx * (halfGW - 0.24), 0.03, frontZ + end * goalD * 0.5], teamMat, false, false);
     }
 
-    // Subtle internal goal point light illuminating the curved tunnel walls
-    const goalLight = new THREE.PointLight(
-      end > 0 ? '#4eb2ff' : '#ff9c42',
-      1.6,
-      26,
-      1.4,
-    );
-    goalLight.position.set(0, goalH * 0.65, frontZ + end * goalD * 0.52);
+    const goalLight = new THREE.PointLight(end > 0 ? '#4eb2ff' : '#ff9c42', 2.4, 28, 1.4);
+    goalLight.position.set(0, goalH * 0.68, frontZ + end * goalD * 0.5);
     goalGroup.add(goalLight);
     goalLights.push(goalLight);
 

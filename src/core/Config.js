@@ -1,11 +1,11 @@
 import { PHYSICS_CONFIG } from '../physics/PhysicsConfig.js';
 
 const ARENA_COLORS = Object.freeze({
-  skyZenith: '#4e6b85',
-  skyHorizon: '#d4b082',
-  fog: '#c4a67d',
+  skyZenith: '#456482',
+  skyHorizon: '#d8b484',
+  fog: '#c9a97e',
   turfA: '#235a34',
-  turfB: '#2a683c',
+  turfB: '#2b6a3e',
   line: '#eef2ea',
   carbonBase: '#1b2028',
   carbonTrim: '#2d3540',
@@ -13,10 +13,10 @@ const ARENA_COLORS = Object.freeze({
   teamBlueGlow: '#4eb2ff',
   teamOrange: '#f57a1f',
   teamOrangeGlow: '#ffa247',
-  concrete: '#7b8085',
-  concreteDark: '#484d54',
-  steel: '#3e4650',
-  steelLight: '#9ca6b2',
+  concrete: '#8a8f95',
+  concreteDark: '#484e56',
+  steel: '#3d4550',
+  steelLight: '#a6b0bc',
   frame: '#dfe5ec',
   glass: '#c8dceb',
   boostAmber: '#ffb238',
@@ -24,7 +24,7 @@ const ARENA_COLORS = Object.freeze({
 });
 
 /**
- * Centralized application, rendering, scene, camera, lighting, stadium, and UI configuration.
+ * Centralized application, rendering, quality, scene, camera, lighting, stadium, and UI configuration.
  * All arena geometry dimensions are derived directly from PHYSICS_CONFIG so visuals and Rapier
  * colliders can never drift apart.
  */
@@ -32,15 +32,16 @@ export const CONFIG = Object.freeze({
   app: Object.freeze({
     title: 'TurboBall — Metro Dome',
     containerId: 'app',
-    version: '0.3.0',
+    version: '0.4.0',
   }),
 
   renderer: Object.freeze({
     antialias: true,
     powerPreference: 'high-performance',
+    defaultQuality: 'high', // 'low' | 'medium' | 'high'
     maxPixelRatio: 2,
     shadowsEnabled: true,
-    toneMappingExposure: 1.08,
+    toneMappingExposure: 1.05,
     clearColor: ARENA_COLORS.skyHorizon,
   }),
 
@@ -49,8 +50,8 @@ export const CONFIG = Object.freeze({
     fog: Object.freeze({
       enabled: true,
       color: ARENA_COLORS.fog,
-      near: 140,
-      far: 460,
+      near: 145,
+      far: 455,
     }),
   }),
 
@@ -68,14 +69,14 @@ export const CONFIG = Object.freeze({
       enableDamping: true,
       dampingFactor: 0.08,
       maxPolarAngle: Math.PI / 2.02,
-      minDistance: 6,
+      minDistance: 4.5,
       maxDistance: 210,
     }),
     chase: Object.freeze({
-      distance: 13.5,
-      height: 5.4,
+      distance: 12.8,
+      height: 5.0,
       lookAhead: 4.5,
-      damping: 8.5,
+      damping: 8.8,
       margin: 1.5,
     }),
   }),
@@ -85,14 +86,14 @@ export const CONFIG = Object.freeze({
     colors: ARENA_COLORS,
     lighting: Object.freeze({
       hemisphereSky: '#c7e0f7',
-      hemisphereGround: '#544a38',
+      hemisphereGround: '#524736',
       hemisphereIntensity: 1.05,
-      sunColor: '#ffe1b5',
-      sunIntensity: 2.35,
-      sunPosition: Object.freeze({ x: 65, y: 78, z: -48 }),
-      rimColor: '#9cc8f5',
-      rimIntensity: 0.75,
-      rimPosition: Object.freeze({ x: -70, y: 40, z: 55 }),
+      sunColor: '#ffe3bc',
+      sunIntensity: 2.45,
+      sunPosition: Object.freeze({ x: 65, y: 80, z: -46 }),
+      rimColor: '#98c6f5',
+      rimIntensity: 0.85,
+      rimPosition: Object.freeze({ x: -72, y: 42, z: 58 }),
       floodIntensity: 0.55,
       shadowMapSize: 2048,
     }),
@@ -103,7 +104,7 @@ export const CONFIG = Object.freeze({
   }),
 
   match: Object.freeze({
-    goalResetDelay: 2.4,
+    goalResetDelay: 2.5,
   }),
 
   input: Object.freeze({
@@ -115,11 +116,15 @@ export const CONFIG = Object.freeze({
       boost: Object.freeze(['ShiftLeft', 'ShiftRight']),
       handbrake: Object.freeze(['Space']),
       jump: Object.freeze(['KeyE']),
+      airRollLeft: Object.freeze(['KeyQ']),
+      airRollRight: Object.freeze(['KeyZ']),
       resetMatch: Object.freeze(['KeyR']),
       toggleCamera: Object.freeze(['KeyC']),
       toggleBallCam: Object.freeze(['KeyV']),
       triggerGoalEffect: Object.freeze(['KeyG']),
       kickBallTest: Object.freeze(['KeyB']),
+      cycleQuality: Object.freeze(['KeyP']),
+      toggleMute: Object.freeze(['KeyM']),
     }),
   }),
 

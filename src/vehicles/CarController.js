@@ -1,6 +1,9 @@
 /**
- * Arcade surface-normal car controller enabling smooth driving across flat turf,
- * concave curved ramps, vertical walls, rounded corners, and back down to the pitch.
+ * 4-wheel raycast suspension & arcade surface-normal vehicle controller.
+ *
+ * Computes per-wheel spring-damper compression (F = k*x + c*v), longitudinal/lateral tyre
+ * grip, powerslide drift slip, boost acceleration, jump impulse, full air pitch/yaw/roll,
+ * landing detection, and smooth curved-wall / rounded-corner driving inside Rapier.
  *
  * Pure math — zero Three.js or DOM imports.
  */
@@ -33,6 +36,13 @@ function normalize(v) {
   return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
+const WHEEL_OFFSETS = [
+  { x: -0.86, y: 0, z: 1.22 }, // FL
+  { x: 0.86, y: 0, z: 1.22 },  // FR
+  { x: -0.86, y: 0, z: -1.22 }, // RL
+  { x: 0.86, y: 0, z: -1.22 },  // RR
+];
+
 export class CarController {
   constructor(car, physics, config) {
     this.car = car;
@@ -49,20 +59,61 @@ export class CarController {
     const vel = body.linvel();
     const ang = body.angvel();
 
+    const wasGrounded = this.car.grounded;
+    this.car.justLanded = false;
+    this.car.landingSpeed = 0;
+
     if (this._jumpCooldown > 0) {
       this._jumpCooldown = Math.max(0, this._jumpCooldown - dt);
     }
 
     const carForward = rotateVecByQuat({ x: 0, y: 0, z: 1 }, rot);
     const carUp = rotateVecByQuat({ x: 0, y: 1, z: 0 }, rot);
+    const carRight = rotateVecByQuat({ x: 1, y: 0, z: 0 }, rot);
+    const downDir = { x: -carUp.x, y: -carUp.y, z: -carUp.z };
 
-    // 1. Dual raycast: local-down probe + angled forward-down probe to anticipate concave ramps.
-    const centerDir = { x: -carUp.x, y: -carUp.y, z: -carUp.z };
-    const centerHit =
-      this._jumpCooldown <= 0
-        ? this.physics.castRay(pos, centerDir, cfg.rayLength, body)
-        : null;
+    const minDot = Math.cos((cfg.maxWallAttachAngleDeg * Math.PI) / 180);
+    const isHitValid = (hit) => hit && dot(hit.normal, carUp) >= minDot;
 
+    // 1. Cast 4 per-wheel suspension rays + angled forward probe to anticipate concave ramps.
+    let validCount = 0;
+    let avgNx = 0;
+    let avgNy = 0;
+    let avgNz = 0;
+    let springSum = 0;
+    const wheelCompressions = this.car.wheelStates ?? [0, 0, 0, 0];
+
+    for (let i = 0; i < WHEEL_OFFSETS.length; i++) {
+      const off = rotateVecByQuat(WHEEL_OFFSETS[i], rot);
+      const origin = { x: pos.x + off.x, y: pos.y + off.y, z: pos.z + off.z };
+      const hit =
+        this._jumpCooldown <= 0
+          ? this.physics.castRay(origin, downDir, cfg.rayLength, body)
+          : null;
+
+      if (isHitValid(hit)) {
+        const compression = cfg.rideHeight - hit.timeOfImpact;
+        wheelCompressions[i] = compression;
+        validCount += 1;
+        avgNx += hit.normal.x;
+        avgNy += hit.normal.y;
+        avgNz += hit.normal.z;
+
+        // F = k*x + c*v computed per wheel using point velocity along surface normal
+        const relVel = {
+          x: vel.x + (ang.y * off.z - ang.z * off.y),
+          y: vel.y + (ang.z * off.x - ang.x * off.z),
+          z: vel.z + (ang.x * off.y - ang.y * off.x),
+        };
+        const vWheelN = dot(relVel, hit.normal);
+        springSum += compression * cfg.springStiffness - vWheelN * cfg.springDamping;
+      } else {
+        wheelCompressions[i] = -0.35; // Full droop
+      }
+    }
+    this.car.wheelStates = wheelCompressions;
+
+    // Forward probe anticipates curved transitions before the bumper strikes the cove.
     const frontOrigin = {
       x: pos.x + carForward.x * cfg.frontProbeOffset,
       y: pos.y + carForward.y * cfg.frontProbeOffset,
@@ -75,80 +126,76 @@ export class CarController {
     });
     const frontHit =
       this._jumpCooldown <= 0
-        ? this.physics.castRay(frontOrigin, frontDir, cfg.rayLength + 0.6, body)
+        ? this.physics.castRay(frontOrigin, frontDir, cfg.rayLength + 0.65, body)
         : null;
 
     const throttle = (controls.accelerate ? 1 : 0) - (controls.brake ? 1 : 0);
     const steer = (controls.steerRight ? 1 : 0) - (controls.steerLeft ? 1 : 0);
+    const airRoll = (controls.airRollRight ? 1 : 0) - (controls.airRollLeft ? 1 : 0);
     const wantBoost = Boolean(controls.boost && this.car.boost > 0);
     const handbrake = Boolean(controls.handbrake);
     const jumpPressed = Boolean(controls.jump);
 
-    const minDot = Math.cos((cfg.maxWallAttachAngleDeg * Math.PI) / 180);
-    const isHitValid = (hit) => hit && dot(hit.normal, carUp) >= minDot;
-
-    const validCenter = isHitValid(centerHit) ? centerHit : null;
-    const validFront = isHitValid(frontHit) ? frontHit : null;
-
-    if (validCenter) {
-      this.car.grounded = true;
-
-      // Blend surface normal with angled front probe for seamless concave curve transitions.
-      let nx = validCenter.normal.x;
-      let ny = validCenter.normal.y;
-      let nz = validCenter.normal.z;
-      if (validFront && validFront.timeOfImpact < cfg.rayLength + 0.25) {
-        const w = 0.42;
-        nx = nx * (1 - w) + validFront.normal.x * w;
-        ny = ny * (1 - w) + validFront.normal.y * w;
-        nz = nz * (1 - w) + validFront.normal.z * w;
+    if (validCount > 0) {
+      let n = normalize({ x: avgNx, y: avgNy, z: avgNz });
+      if (isHitValid(frontHit) && frontHit.timeOfImpact < cfg.rayLength + 0.45) {
+        const w = 0.48;
+        n = normalize({
+          x: n.x * (1 - w) + frontHit.normal.x * w,
+          y: n.y * (1 - w) + frontHit.normal.y * w,
+          z: n.z * (1 - w) + frontHit.normal.z * w,
+        });
       }
-      const n = normalize({ x: nx, y: ny, z: nz });
-      this.car.surfaceNormal = n;
 
-      // Counteract world gravity while grounded and hold smooth adhesive contact onto walls/corners.
-      body.setGravityScale(0, true);
-
-      // Build tangent basis aligned with surface normal.
       const fwdDotN = dot(carForward, n);
       const fwdT = normalize({
         x: carForward.x - n.x * fwdDotN,
         y: carForward.y - n.y * fwdDotN,
         z: carForward.z - n.z * fwdDotN,
       });
-      // n x fwdT points right (+X when n=+Y, fwdT=+Z).
       const rightT = normalize(cross(n, fwdT));
 
       let vN = dot(vel, n);
       let vF = dot(vel, fwdT);
       let vR = dot(vel, rightT);
 
-      // Suspension spring-damper + speed-scaled wall adhesion along normal.
-      const compression = cfg.rideHeight - validCenter.timeOfImpact;
-      const springAccel = compression * cfg.springStiffness - vN * cfg.springDamping;
       const speed = Math.abs(vF);
-      const wallFactor = 1 - Math.max(0, n.y); // 0 on flat floor, 1 on vertical wall/ceiling
-      // Detach cleanly if the car loses momentum on a steep wall or ceiling overhang.
+      const wallFactor = 1 - Math.max(0, n.y);
       const isInverted = n.y < -0.1;
       const shouldDetach = (isInverted && speed < 14) || (n.y < 0.35 && speed < 3.5);
       if (shouldDetach) {
         this.car.grounded = false;
+        this.car.lateralSlip = 0;
         body.setGravityScale(1, true);
         return;
       }
+
+      if (!wasGrounded) {
+        this.car.justLanded = true;
+        this.car.landingSpeed = Math.max(0, -vN);
+      }
+
+      this.car.grounded = true;
+      this.car.surfaceNormal = n;
+      this.car.lateralSlip = Math.abs(vR);
+
+      // Suspension average spring-damper acceleration + speed-scaled wall adhesion.
+      const springAccel = springSum / validCount;
       const speedStick = wallFactor > 0.25 ? Math.min(1, speed / 10) : 1;
       const adhesion = cfg.wallAdhesionForce * (0.4 + 0.6 * wallFactor) * speedStick;
-      // Keep world gravity disabled while grounded, and apply real tangential gravity along slopes/walls.
+
+      // Apply real tangential gravity projected onto the slope/wall plane.
       const gY = -9.81;
       const gDotN = gY * n.y;
-      const gFwd = (0 - n.x * gDotN) * fwdT.x + (gY - n.y * gDotN) * fwdT.y + (0 - n.z * gDotN) * fwdT.z;
-      const gRight = (0 - n.x * gDotN) * rightT.x + (gY - n.y * gDotN) * rightT.y + (0 - n.z * gDotN) * rightT.z;
+      const gFwd = (-n.x * gDotN) * fwdT.x + (gY - n.y * gDotN) * fwdT.y + (-n.z * gDotN) * fwdT.z;
+      const gRight = (-n.x * gDotN) * rightT.x + (gY - n.y * gDotN) * rightT.y + (-n.z * gDotN) * rightT.z;
+
       body.setGravityScale(0, true);
       vN += (springAccel - adhesion * 0.45) * dt;
       vF += gFwd * dt;
       vR += gRight * dt;
 
-      // Forward drive / braking / boost.
+      // Boost / drive / brake / rolling resistance.
       this.car.isBoosting = wantBoost;
       if (wantBoost) {
         this.car.boost = Math.max(0, this.car.boost - cfg.boostBurnRate * dt);
@@ -158,8 +205,7 @@ export class CarController {
       } else if (throttle < 0) {
         vF -= cfg.brakeAcceleration * dt;
       } else {
-        // Strong rolling drag on flat ground; lighter on steep walls so gravity returns coasting cars down.
-        const slopeScale = 0.12 + 0.88 * Math.max(0, n.y);
+        const slopeScale = 0.04 + 0.96 * Math.max(0, n.y) * Math.max(0, n.y);
         const drag = Math.min(Math.abs(vF), cfg.coastDrag * slopeScale * dt);
         vF -= Math.sign(vF) * drag;
       }
@@ -167,11 +213,10 @@ export class CarController {
       const maxSpd = wantBoost ? cfg.boostMaxSpeed : cfg.maxSpeed;
       vF = Math.max(-maxSpd * 0.55, Math.min(maxSpd, vF));
 
-      // Lateral tire grip (reduced slightly for handbrake powerslides).
+      // Tyre lateral grip with controlled powerslide drift.
       const grip = handbrake ? cfg.handbrakeGrip : cfg.lateralGrip;
       vR *= Math.exp(-grip * dt);
 
-      // Jump impulse along current surface normal (works off floor AND off vertical walls!).
       if (jumpPressed && this._jumpCooldown <= 0) {
         vN += cfg.jumpImpulse;
         this._jumpCooldown = 0.22;
@@ -187,11 +232,11 @@ export class CarController {
         true,
       );
 
-      // Align chassis up with surface normal and steer smoothly around surface normal.
+      // Smooth quaternion-equivalent shortest-arc alignment toward contact normal + steering yaw.
       const alignErr = cross(carUp, n);
       const reverseFlip = vF < -1.2 ? -1 : 1;
       const turnBlend = Math.min(1, 0.35 + Math.abs(vF) / 10);
-      const yawRate = -steer * reverseFlip * cfg.steerRate * (handbrake ? 1.35 : 1) * turnBlend;
+      const yawRate = -steer * reverseFlip * cfg.steerRate * (handbrake ? 1.4 : 1) * turnBlend;
 
       const damp = Math.exp(-9.0 * dt);
       body.setAngvel(
@@ -205,31 +250,32 @@ export class CarController {
       return;
     }
 
-    // Airborne state: full gravity + optional air boost & steering yaw.
+    // Airborne state: real gravity + boost + full pitch / yaw / roll air control.
     this.car.grounded = false;
+    this.car.lateralSlip = 0;
     body.setGravityScale(1, true);
     this.car.isBoosting = wantBoost;
 
-    let vx = vel.x;
-    let vy = vel.y;
-    let vz = vel.z;
     if (wantBoost) {
       this.car.boost = Math.max(0, this.car.boost - cfg.boostBurnRate * dt);
-      vx += carForward.x * cfg.boostAcceleration * 0.65 * dt;
-      vy += carForward.y * cfg.boostAcceleration * 0.65 * dt;
-      vz += carForward.z * cfg.boostAcceleration * 0.65 * dt;
-      body.setLinvel({ x: vx, y: vy, z: vz }, true);
+      body.setLinvel(
+        {
+          x: vel.x + carForward.x * cfg.boostAcceleration * 0.65 * dt,
+          y: vel.y + carForward.y * cfg.boostAcceleration * 0.65 * dt,
+          z: vel.z + carForward.z * cfg.boostAcceleration * 0.65 * dt,
+        },
+        true,
+      );
     }
 
-    // Gentle air yaw + upright stabilization torque when close to ground/falling
-    const worldUp = { x: 0, y: 1, z: 0 };
-    const uprightErr = cross(carUp, worldUp);
-    const airYaw = -steer * cfg.airTurnRate;
+    const airPitch = throttle * cfg.airTurnRate * 0.22;
+    const airYaw = -steer * cfg.airTurnRate * 0.22;
+    const airRollRate = airRoll * cfg.airTurnRate * 0.3;
     body.setAngvel(
       {
-        x: ang.x * 0.94 + uprightErr.x * 0.25,
-        y: ang.y * 0.94 + airYaw * 0.14,
-        z: ang.z * 0.94 + uprightErr.z * 0.25,
+        x: ang.x * 0.93 + carRight.x * airPitch + carUp.x * airYaw + carForward.x * airRollRate,
+        y: ang.y * 0.93 + carRight.y * airPitch + carUp.y * airYaw + carForward.y * airRollRate,
+        z: ang.z * 0.93 + carRight.z * airPitch + carUp.z * airYaw + carForward.z * airRollRate,
       },
       true,
     );
