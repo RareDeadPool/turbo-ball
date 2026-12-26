@@ -1,6 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
-import { enhanceGoliathGLB, enhanceTasmanGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
+import { enhanceGoliathGLB, enhanceTasmanGLB, enhanceVulcanGLB, preprocessGoliathTruck } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -75,13 +75,14 @@ export const ARSENAL_CARS = Object.freeze([
   Object.freeze({
     id: 'goliath',
     name: 'GOLIATH',
-    codename: 'GV-07',
-    classLabel: 'Armored Heavy Van',
-    tagline: 'Heavy bull-bar fortress dominating 50/50 challenges and goal-line blocks.',
+    codename: 'HV-10',
+    classLabel: 'Heavy Rig Truck',
+    tagline: 'Colossal steel big-rig refit with merged PBR armor, chrome stacks & boosters.',
     glbUrl: '/models/cars/goliath.glb',
     calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    preProcess: preprocessGoliathTruck,
     enhancer: enhanceGoliathGLB,
-    stats: { handling: 74, armor: 100, aero: 66, turbo: 90 },
+    stats: { handling: 70, armor: 100, aero: 60, turbo: 92 },
     builder: buildJuggernaut,
   }),
   Object.freeze({
@@ -149,7 +150,8 @@ export async function resolveCarRig(carId = 'terminator', config = {}, extraCali
   if (meta.glbUrl) {
     const loaded = await GLBCarLoader.loadClonedScene(meta.glbUrl);
     if (loaded?.scene) {
-      const rig = autoRigGLBCar(meta.id, loaded.scene, {
+      const processed = meta.preProcess ? meta.preProcess(loaded.scene) : loaded.scene;
+      const rig = autoRigGLBCar(meta.id, processed, {
         calibration: { ...meta.calibration, ...(extraCalibration ?? {}) },
         config,
         targetLength: 4.55,
