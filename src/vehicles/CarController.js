@@ -55,6 +55,9 @@ export class CarController {
     this._flipAxis = { x: 1, y: 0, z: 0 };
     this._flipDir = { x: 0, y: 0, z: -1 };
     this._dodgeHitActiveTimer = 0;
+    this._turtleRollTimer = 0;
+    this._turtleRollSign = 1;
+    this._turtleAxis = { x: 0, y: 0, z: 1 };
     this.lastFlipCount = 0;
   }
 
@@ -82,6 +85,9 @@ export class CarController {
     this._jumpCooldown = 0;
     this._jumpQueued = false;
     this._dodgeHitActiveTimer = 0;
+    this._turtleRollTimer = 0;
+    this._turtleRollSign = 1;
+    this._turtleAxis = { x: 0, y: 0, z: 1 };
     this.car.state = this.state;
   }
 
@@ -104,6 +110,7 @@ export class CarController {
     if (this._jumpCooldown > 0) this._jumpCooldown = Math.max(0, this._jumpCooldown - dt);
     if (this.flipCooldown > 0) this.flipCooldown = Math.max(0, this.flipCooldown - dt);
     if (this._dodgeHitActiveTimer > 0) this._dodgeHitActiveTimer = Math.max(0, this._dodgeHitActiveTimer - dt);
+    if (this._turtleRollTimer > 0) this._turtleRollTimer = Math.max(0, this._turtleRollTimer - dt);
 
     const carForward = rotateVecByQuat({ x: 0, y: 0, z: 1 }, rot);
     const carUp = rotateVecByQuat({ x: 0, y: 1, z: 0 }, rot);
@@ -227,121 +234,117 @@ export class CarController {
       const wallFactor = 1 - Math.max(0, n.y);
       const isInverted = n.y < -0.1;
       const shouldDetach = (isInverted && speed < 14) || (n.y < 0.35 && speed < 3.5);
-      if (shouldDetach) {
-        this.car.grounded = false;
-        this.car.lateralSlip = 0;
-        this.state = 'airborne';
+      if (!shouldDetach) {
+        // Valid landing resets jump/dodge state cleanly!
+        if (!wasGrounded) {
+          this.car.justLanded = true;
+          this.car.landingSpeed = Math.max(0, -vN);
+          this.dodgeAvailable = true;
+          this.dodgeTimer = 0;
+          this.airTime = 0;
+          this.flipElapsed = 0;
+          this.landingTimer = cfg.landingRecovery;
+          this._turtleRollTimer = 0;
+          this.state = 'landing';
+        } else if (this.state === 'landing') {
+          this.landingTimer -= dt;
+          if (this.landingTimer <= 0) {
+            this.state = 'grounded';
+          }
+        } else {
+          this.state = 'grounded';
+          this.dodgeAvailable = true;
+        }
+
+        this.car.grounded = true;
+        this.car.surfaceNormal = n;
+        this.car.lateralSlip = Math.abs(vR);
+        this.car.isHandbraking = handbrake;
+
+        // Suspension average spring-damper + speed-scaled wall adhesion + tangential gravity.
+        const springAccel = springSum / validCount;
+        const speedStick = wallFactor > 0.25 ? Math.min(1, speed / 10) : 1;
+        const adhesion = cfg.wallAdhesionForce * (0.4 + 0.6 * wallFactor) * speedStick;
+
+        const gY = -9.81;
+        const gDotN = gY * n.y;
+        const gFwd = (-n.x * gDotN) * fwdT.x + (gY - n.y * gDotN) * fwdT.y + (-n.z * gDotN) * fwdT.z;
+        const gRight = (-n.x * gDotN) * rightT.x + (gY - n.y * gDotN) * rightT.y + (-n.z * gDotN) * rightT.z;
+
+        body.setGravityScale(0, true);
+        vN += (springAccel - adhesion * 0.45) * dt;
+        vF += gFwd * dt;
+        vR += gRight * dt;
+
+        // Boost / drive / brake / rolling resistance.
+        this.car.isBoosting = wantBoost;
+        if (wantBoost) {
+          this.car.boost = Math.max(0, this.car.boost - cfg.boostBurnRate * dt);
+          vF += cfg.boostAcceleration * dt;
+        } else if (throttle > 0) {
+          vF += cfg.acceleration * dt;
+        } else if (throttle < 0) {
+          vF -= cfg.brakeAcceleration * dt;
+        } else {
+          const slopeScale = 0.04 + 0.96 * Math.max(0, n.y) * Math.max(0, n.y);
+          const drag = Math.min(Math.abs(vF), cfg.coastDrag * slopeScale * dt);
+          vF -= Math.sign(vF) * drag;
+        }
+
+        const maxSpd = wantBoost ? cfg.boostMaxSpeed : cfg.maxSpeed;
+        vF = Math.max(-maxSpd * 0.55, Math.min(maxSpd, vF));
+
+        // Lateral tyre grip vs controlled powerslide drift.
+        const grip = handbrake ? cfg.handbrakeGrip : cfg.lateralGrip;
+        vR *= Math.exp(-grip * dt);
+
+        // FIRST SPACE PRESS while grounded -> physics jump impulse!
+        if (consumeJump && this._jumpCooldown <= 0 && this.flipCooldown <= 0) {
+          vN = Math.max(vN, 0) + cfg.jumpImpulse;
+          this._jumpCooldown = 0.2;
+          this.state = 'jumping';
+          this.airTime = 0;
+          this.dodgeAvailable = true;
+          this.dodgeTimer = cfg.dodgeWindow;
+          this.car.grounded = false;
+          this.car.justJumped = true;
+          body.setGravityScale(1, true);
+        }
+
+        body.setLinvel(
+          {
+            x: fwdT.x * vF + rightT.x * vR + n.x * vN,
+            y: fwdT.y * vF + rightT.y * vR + n.y * vN,
+            z: fwdT.z * vF + rightT.z * vR + n.z * vN,
+          },
+          true,
+        );
+
+        // Speed-sensitive non-linear steering (gentle small corrections, steady at high speed).
+        const speedNorm = Math.min(1, speed / cfg.maxSpeed);
+        const steerAuthority = 1 - (1 - cfg.highSpeedSteerFactor) * speedNorm;
+        const steerCurve = this.steerAngle * (0.55 + 0.45 * this.steerAngle * this.steerAngle);
+        const alignErr = cross(carUp, n);
+        const reverseFlip = vF < -1.2 ? -1 : 1;
+        const turnBlend = Math.min(1, 0.28 + speed / 10);
+        const yawRate =
+          -steerCurve * reverseFlip * cfg.steerRate * steerAuthority * (handbrake ? 1.22 : 1) * turnBlend;
+
+        const damp = Math.exp(-10.5 * dt);
+        body.setAngvel(
+          {
+            x: ang.x * damp + alignErr.x * 14 * (1 - damp) + n.x * yawRate * (1 - damp * 0.5),
+            y: ang.y * damp + alignErr.y * 14 * (1 - damp) + n.y * yawRate * (1 - damp * 0.5),
+            z: ang.z * damp + alignErr.z * 14 * (1 - damp) + n.z * yawRate * (1 - damp * 0.5),
+          },
+          true,
+        );
+
         this.car.state = this.state;
-        body.setGravityScale(1, true);
         return;
       }
-
-      // Valid landing resets jump/dodge state cleanly!
-      if (!wasGrounded) {
-        this.car.justLanded = true;
-        this.car.landingSpeed = Math.max(0, -vN);
-        this.dodgeAvailable = true;
-        this.dodgeTimer = 0;
-        this.airTime = 0;
-        this.flipElapsed = 0;
-        this.landingTimer = cfg.landingRecovery;
-        this.state = 'landing';
-      } else if (this.state === 'landing') {
-        this.landingTimer -= dt;
-        if (this.landingTimer <= 0) {
-          this.state = 'grounded';
-        }
-      } else {
-        this.state = 'grounded';
-        this.dodgeAvailable = true;
-      }
-
-      this.car.grounded = true;
-      this.car.surfaceNormal = n;
-      this.car.lateralSlip = Math.abs(vR);
-      this.car.isHandbraking = handbrake;
-
-      // Suspension average spring-damper + speed-scaled wall adhesion + tangential gravity.
-      const springAccel = springSum / validCount;
-      const speedStick = wallFactor > 0.25 ? Math.min(1, speed / 10) : 1;
-      const adhesion = cfg.wallAdhesionForce * (0.4 + 0.6 * wallFactor) * speedStick;
-
-      const gY = -9.81;
-      const gDotN = gY * n.y;
-      const gFwd = (-n.x * gDotN) * fwdT.x + (gY - n.y * gDotN) * fwdT.y + (-n.z * gDotN) * fwdT.z;
-      const gRight = (-n.x * gDotN) * rightT.x + (gY - n.y * gDotN) * rightT.y + (-n.z * gDotN) * rightT.z;
-
-      body.setGravityScale(0, true);
-      vN += (springAccel - adhesion * 0.45) * dt;
-      vF += gFwd * dt;
-      vR += gRight * dt;
-
-      // Boost / drive / brake / rolling resistance.
-      this.car.isBoosting = wantBoost;
-      if (wantBoost) {
-        this.car.boost = Math.max(0, this.car.boost - cfg.boostBurnRate * dt);
-        vF += cfg.boostAcceleration * dt;
-      } else if (throttle > 0) {
-        vF += cfg.acceleration * dt;
-      } else if (throttle < 0) {
-        vF -= cfg.brakeAcceleration * dt;
-      } else {
-        const slopeScale = 0.04 + 0.96 * Math.max(0, n.y) * Math.max(0, n.y);
-        const drag = Math.min(Math.abs(vF), cfg.coastDrag * slopeScale * dt);
-        vF -= Math.sign(vF) * drag;
-      }
-
-      const maxSpd = wantBoost ? cfg.boostMaxSpeed : cfg.maxSpeed;
-      vF = Math.max(-maxSpd * 0.55, Math.min(maxSpd, vF));
-
-      // Lateral tyre grip vs controlled powerslide drift.
-      const grip = handbrake ? cfg.handbrakeGrip : cfg.lateralGrip;
-      vR *= Math.exp(-grip * dt);
-
-      // FIRST SPACE PRESS while grounded -> physics jump impulse!
-      if (consumeJump && this._jumpCooldown <= 0 && this.flipCooldown <= 0) {
-        vN = Math.max(vN, 0) + cfg.jumpImpulse;
-        this._jumpCooldown = 0.2;
-        this.state = 'jumping';
-        this.airTime = 0;
-        this.dodgeAvailable = true;
-        this.dodgeTimer = cfg.dodgeWindow;
-        this.car.grounded = false;
-        this.car.justJumped = true;
-        body.setGravityScale(1, true);
-      }
-
-      body.setLinvel(
-        {
-          x: fwdT.x * vF + rightT.x * vR + n.x * vN,
-          y: fwdT.y * vF + rightT.y * vR + n.y * vN,
-          z: fwdT.z * vF + rightT.z * vR + n.z * vN,
-        },
-        true,
-      );
-
-      // Speed-sensitive non-linear steering (gentle small corrections, steady at high speed).
-      const speedNorm = Math.min(1, speed / cfg.maxSpeed);
-      const steerAuthority = 1 - (1 - cfg.highSpeedSteerFactor) * speedNorm;
-      const steerCurve = this.steerAngle * (0.55 + 0.45 * this.steerAngle * this.steerAngle);
-      const alignErr = cross(carUp, n);
-      const reverseFlip = vF < -1.2 ? -1 : 1;
-      const turnBlend = Math.min(1, 0.28 + speed / 10);
-      const yawRate =
-        -steerCurve * reverseFlip * cfg.steerRate * steerAuthority * (handbrake ? 1.22 : 1) * turnBlend;
-
-      const damp = Math.exp(-10.5 * dt);
-      body.setAngvel(
-        {
-          x: ang.x * damp + alignErr.x * 14 * (1 - damp) + n.x * yawRate * (1 - damp * 0.5),
-          y: ang.y * damp + alignErr.y * 14 * (1 - damp) + n.y * yawRate * (1 - damp * 0.5),
-          z: ang.z * damp + alignErr.z * 14 * (1 - damp) + n.z * yawRate * (1 - damp * 0.5),
-        },
-        true,
-      );
-
-      this.car.state = this.state;
-      return;
+      // Detached from vertical/inverted wall: fall through to airborne + turtle-hop recovery
+      // so queued jump/unflip presses are never swallowed!
     }
 
     // ---------------- AIRBORNE / JUMPING / DODGING / RECOVERING ----------------
@@ -359,6 +362,66 @@ export class CarController {
       this.dodgeAvailable = false;
     } else if (this.state === 'jumping' && this.airTime >= 0.08) {
       this.state = 'airborne';
+    }
+
+    // Natural surface self-right ("turtle hop"): if resting/sliding flipped on roof, side,
+    // or standing vertically on a bumper (even inside the goal), pressing Jump pops the car
+    // clear and rotates along the shortest geodesic axis back onto all 4 wheels.
+    if (
+      consumeJump &&
+      carUp.y < 0.55 &&
+      this._jumpCooldown <= 0 &&
+      this.flipCooldown <= 0 &&
+      this.state !== 'dodging' &&
+      Math.abs(vel.y) < 5.5
+    ) {
+      const turtleHit =
+        this.physics.castRay(pos, { x: 0, y: -1, z: 0 }, 2.55, body) ??
+        this.physics.castRay(pos, carUp, 1.35, body);
+      if (turtleHit) {
+        const tn = turtleHit.normal;
+        const vn = dot(vel, tn);
+        const addLift = Math.max(0, 5.8 - vn);
+        const err = cross(carUp, tn);
+        const errLen = Math.hypot(err.x, err.y, err.z);
+        let turtleAxis;
+        let rollSign = 1;
+        if (errLen > 0.25) {
+          turtleAxis = { x: err.x / errLen, y: err.y / errLen, z: err.z / errLen };
+          rollSign = dot(turtleAxis, carForward) >= 0 ? 1 : -1;
+        } else {
+          rollSign = rawSteer !== 0 ? Math.sign(rawSteer) : this._turtleRollSign;
+          turtleAxis = { x: carForward.x * rollSign, y: carForward.y * rollSign, z: carForward.z * rollSign };
+        }
+
+        this._turtleRollSign = rollSign;
+        this._turtleAxis = turtleAxis;
+        this._turtleRollTimer = 0.44;
+        this._jumpCooldown = 0.65;
+        this.dodgeAvailable = false;
+        this.dodgeTimer = 0;
+        this.state = 'recovering';
+        this.car.justJumped = true;
+
+        body.setLinvel(
+          {
+            x: vel.x + tn.x * addLift,
+            y: vel.y + tn.y * addLift,
+            z: vel.z + tn.z * addLift,
+          },
+          true,
+        );
+        body.setAngvel(
+          {
+            x: turtleAxis.x * 8.6,
+            y: turtleAxis.y * 8.6,
+            z: turtleAxis.z * 8.6,
+          },
+          true,
+        );
+        this.car.state = this.state;
+        return;
+      }
     }
 
     // SECOND DISTINCT SPACE PRESS while airborne within dodgeWindow -> DIRECTIONAL DODGE / FRONT FLIP!
@@ -457,14 +520,42 @@ export class CarController {
         this.state = 'recovering';
       }
     } else if (this.state === 'recovering') {
+      if (this._turtleRollTimer > 0) {
+        // Complete the turtle self-right rotation cleanly before blending into upright stabilization.
+        if (carUp.y > 0.78) {
+          this._turtleRollTimer = 0;
+        } else {
+          const ax = this._turtleAxis;
+          body.setAngvel(
+            {
+              x: ax.x * 8.6 + ang.x * 0.12,
+              y: ax.y * 8.6 + ang.y * 0.12,
+              z: ax.z * 8.6 + ang.z * 0.12,
+            },
+            true,
+          );
+          this.car.state = this.state;
+          return;
+        }
+      }
+
       // Stabilize gently upright so landings feel clean and responsive.
       const uprightErr = cross(carUp, { x: 0, y: 1, z: 0 });
-      const k = cfg.flipRecoveryStrength;
+      const errMag = Math.hypot(uprightErr.x, uprightErr.z);
+      const inverted = carUp.y < -0.15;
+      let tx = uprightErr.x;
+      let tz = uprightErr.z;
+      if (inverted && errMag < 0.35) {
+        // Break 180-degree cross((0,-1,0), (0,1,0)) === 0 singularity by rolling sideways.
+        tx += carForward.x * 0.9 * this._turtleRollSign;
+        tz += carForward.z * 0.9 * this._turtleRollSign;
+      }
+      const k = cfg.flipRecoveryStrength * (inverted ? 0.38 : 0.16);
       body.setAngvel(
         {
-          x: ang.x * 0.86 + uprightErr.x * k * 0.16,
+          x: ang.x * 0.86 + tx * k,
           y: ang.y * 0.88 - rawSteer * cfg.airTurnRate * 0.18,
-          z: ang.z * 0.86 + uprightErr.z * k * 0.16,
+          z: ang.z * 0.86 + tz * k,
         },
         true,
       );

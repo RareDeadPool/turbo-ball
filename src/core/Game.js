@@ -206,6 +206,7 @@ export class Game {
         onPauseToggle: () => this.togglePause(),
         onRequestFullscreen: () => this.orientation?.requestLandscapeFullscreen(),
         onToggleScoreboard: () => { this._tabPinned = !this._tabPinned; },
+        onRecenter: () => this.toggleBallCam(),
       });
       this.orientation = new OrientationManager(this.hud.root, {
         onForcePause: () => {

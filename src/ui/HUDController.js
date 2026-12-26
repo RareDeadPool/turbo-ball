@@ -46,22 +46,39 @@ export class HUDController {
     this._scoreTapBtn.addEventListener('click', () => this._callbacks.onToggleScoreboard?.());
     scoreBar.append(this._blueScoreEl, this._clockEl, this._orangeScoreEl, this._scoreTapBtn);
 
-    // Top-left Touch Pause & Fullscreen controls (44px+ hit targets)
+    // Top-left Touch Pause & Fullscreen glass icon buttons (38x38)
     this._matchCtrlBar = document.createElement('div');
     this._matchCtrlBar.className = 'match-ctrl-bar';
     this._pauseBtn = document.createElement('button');
     this._pauseBtn.type = 'button';
     this._pauseBtn.className = 'match-ctrl-btn';
     this._pauseBtn.setAttribute('aria-label', 'Pause Match');
-    this._pauseBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    this._pauseBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
     this._pauseBtn.addEventListener('click', () => this._callbacks.onPauseToggle?.());
     this._fsBtn = document.createElement('button');
     this._fsBtn.type = 'button';
     this._fsBtn.className = 'match-ctrl-btn';
     this._fsBtn.setAttribute('aria-label', 'Toggle Fullscreen');
-    this._fsBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>';
+    this._fsBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg>';
     this._fsBtn.addEventListener('click', () => this._callbacks.onRequestFullscreen?.());
     this._matchCtrlBar.append(this._pauseBtn, this._fsBtn);
+
+    // Top-right Touch Stats & Camera Recenter glass icon buttons (matches mobile HUD spec)
+    this._matchCtrlRight = document.createElement('div');
+    this._matchCtrlRight.className = 'match-ctrl-right';
+    this._statsBtn = document.createElement('button');
+    this._statsBtn.type = 'button';
+    this._statsBtn.className = 'match-ctrl-btn';
+    this._statsBtn.setAttribute('aria-label', 'Match Stats');
+    this._statsBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="4" height="8" rx="0.5"/><rect x="10" y="6" width="4" height="14" rx="0.5"/><rect x="16" y="10" width="4" height="10" rx="0.5"/></svg>';
+    this._statsBtn.addEventListener('click', () => this._callbacks.onToggleScoreboard?.());
+    this._camTopBtn = document.createElement('button');
+    this._camTopBtn.type = 'button';
+    this._camTopBtn.className = 'match-ctrl-btn is-cyan';
+    this._camTopBtn.setAttribute('aria-label', 'Recenter Camera');
+    this._camTopBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
+    this._camTopBtn.addEventListener('click', () => this._callbacks.onRecenter?.());
+    this._matchCtrlRight.append(this._statsBtn, this._camTopBtn);
 
     // Top-right event feed
     this._feedEl = document.createElement('div');
@@ -158,6 +175,7 @@ export class HUDController {
       this._ballArrow,
       scoreBar,
       this._matchCtrlBar,
+      this._matchCtrlRight,
       this._feedEl,
       this._calloutWrap,
       this._diag,

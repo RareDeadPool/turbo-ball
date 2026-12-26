@@ -596,20 +596,22 @@ export class MenuSystem {
     this.pauseEl = document.createElement('div');
     this.pauseEl.className = 'tb-overlay tb-pause-overlay';
     this.pauseEl.innerHTML = `
-      <div class="tb-modal-card smoked-glass carbon-micro chamfer-tr">
-        <div class="tb-kicker">MATCH PAUSED</div>
-        <h2 class="tb-heading">PAUSED</h2>
-        <div class="tb-btn-stack">
-          <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm" id="tb-p-resume"><span>RESUME MATCH</span></button>
+      <div class="tb-modal-card tb-pause-card smoked-glass carbon-micro chamfer-tr">
+        <div class="tb-pause-head">
+          <div class="tb-kicker">MATCH PAUSED</div>
+          <h2 class="tb-heading">PAUSED</h2>
+        </div>
+        <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm tb-pause-resume" id="tb-p-resume"><span>RESUME MATCH</span></button>
+        <div class="tb-pause-grid">
           <button type="button" class="tb-sec" id="tb-p-restart">RESTART MATCH</button>
           <button type="button" class="tb-sec" id="tb-p-settings">SETTINGS</button>
           <button type="button" class="tb-sec" id="tb-p-qual">QUALITY: HIGH</button>
           <button type="button" class="tb-sec" id="tb-p-mute">AUDIO: ON</button>
-          <div class="tb-pause-fov">
+          <div class="tb-pause-fov tb-span-2">
             <span>FOV <b id="tb-p-fov-val">62°</b></span>
             <input type="range" id="tb-p-fov" min="52" max="78" step="1" class="tb-slider" />
           </div>
-          <button type="button" class="tb-sec" id="tb-p-menu">MAIN MENU</button>
+          <button type="button" class="tb-sec tb-span-2 tb-pause-exit" id="tb-p-menu">MAIN MENU</button>
         </div>
         <div class="tb-mini-keys">
           <b>WASD</b> Drive • <b>Shift</b> Boost • <b>Space ×2</b> Flip • <b>Ctrl/X</b> Drift • <b>Mouse</b> POV • <b>V</b> Recenter • <b>Tab</b> Scoreboard

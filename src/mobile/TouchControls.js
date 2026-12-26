@@ -1,6 +1,5 @@
 import { isCoarsePointer } from './MobileOptimizer.js';
 
-const BOOST_CIRCUMFERENCE = 2 * Math.PI * 28;
 const DEADZONE = 0.12;
 const JOY_MAX_RADIUS = 52;
 const DOUBLE_TAP_MS = 300;
@@ -49,32 +48,76 @@ export class TouchControls {
     this.el = document.createElement('div');
     this.el.className = 'tb-touch-layer';
     this.el.innerHTML = `
-      <!-- Left dynamic joystick touch zone -->
+      <!-- Boost / Supersonic edge glow pulse -->
+      <div class="tb-boost-vignette" id="tb-t-vignette" aria-hidden="true"></div>
+
+      <!-- Bottom-left AAA Pro Virtual Joystick (124x124) -->
       <div class="tb-joy-zone" id="tb-joy-zone">
         <div class="tb-joy-base" id="tb-joy-base">
-          <div class="tb-joy-ring"></div>
-          <div class="tb-joy-nub" id="tb-joy-nub"></div>
+          <svg class="tb-joy-svg" viewBox="0 0 124 124" fill="none" aria-hidden="true">
+            <circle cx="62" cy="62" r="60" fill="rgba(8, 12, 18, 0.34)" stroke="rgba(255, 255, 255, 0.22)" stroke-width="1.5" />
+            <circle cx="62" cy="62" r="36" stroke="rgba(255, 255, 255, 0.1)" stroke-width="1" stroke-dasharray="3 3" />
+            <path d="M58 10L62 6L66 10" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="square" />
+            <path d="M58 114L62 118L66 114" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="square" />
+            <path d="M10 58L6 62L10 66" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="square" />
+            <path d="M114 58L118 62L114 66" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="square" />
+            <g class="tb-joy-arc" id="tb-joy-arc">
+              <path d="M 32 10 A 60 60 0 0 1 92 10" stroke="#FF5A00" stroke-width="3.5" stroke-linecap="round" />
+            </g>
+          </svg>
+          <div class="tb-joy-nub" id="tb-joy-nub">
+            <div class="tb-joy-core">
+              <div class="tb-joy-pip"></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Right ergonomic thumb arc -->
+      <!-- Bottom-right Ergonomic Thumb-Arc Action Cluster -->
       <div class="tb-action-arc">
-        <button type="button" class="tb-cam-pill" id="tb-t-cam" aria-label="Recenter Camera">RECENTER</button>
+        <div class="tb-cam-wrap">
+          <button type="button" class="tb-cam-btn" id="tb-t-cam" aria-label="Recenter Camera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+              <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke-linecap="round" />
+            </svg>
+          </button>
+          <span class="tb-cam-lbl">CAM</span>
+        </div>
 
         <button type="button" class="tb-boost-btn" id="tb-t-boost" aria-label="Boost">
-          <svg class="tb-t-ring" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="32" r="28" class="tb-t-ring-bg" />
-            <circle cx="32" cy="32" r="28" class="tb-t-ring-fill" id="tb-t-boost-ring"
-              stroke-dasharray="${BOOST_CIRCUMFERENCE.toFixed(2)}"
-              stroke-dashoffset="${(BOOST_CIRCUMFERENCE * 0.5).toFixed(2)}" />
+          <svg class="tb-t-ring" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="tbTouchBoostGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FACC15" />
+                <stop offset="100%" stop-color="#FF5A00" />
+              </linearGradient>
+              <mask id="tbBoostSegMask">
+                <circle cx="36" cy="36" r="32" fill="none" stroke="white" stroke-width="5" stroke-dasharray="7.2 2.8" pathLength="200" />
+              </mask>
+            </defs>
+            <circle cx="36" cy="36" r="32" stroke="rgba(255, 255, 255, 0.12)" stroke-width="4" />
+            <circle cx="36" cy="36" r="32" stroke="url(#tbTouchBoostGrad)" stroke-width="4.5"
+              mask="url(#tbBoostSegMask)" id="tb-t-boost-ring"
+              pathLength="100" stroke-dasharray="100" stroke-dashoffset="50" />
           </svg>
-          <span class="tb-boost-lbl">BOOST</span>
+          <svg class="tb-boost-flame" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M13.5 2C13.5 2 18 6.5 18 11.5C18 15.64 15.1 19.1 11.5 19.85C12.8 18.6 13.5 16.9 13.5 15C13.5 12.8 12.2 11 11 9.5C11 9.5 10.5 12.2 8.8 13.6C7.6 14.6 7 15.8 7 17.2C7 18.5 7.5 19.6 8.3 20.4C5.7 19.3 4 16.7 4 13.5C4 8.5 8.5 5 11.5 2.5L13.5 2Z" />
+          </svg>
           <strong class="tb-boost-num" id="tb-t-boost-num">50</strong>
         </button>
 
         <button type="button" class="tb-jump-btn is-ready" id="tb-t-jump" aria-label="Jump or Double-Tap Flip">
-          <span class="tb-jump-ring" aria-hidden="true"></span>
-          <strong>JUMP</strong>
+          <span class="tb-jump-ripple" id="tb-t-ripple" aria-hidden="true"></span>
+          <svg class="tb-jump-ring-svg" viewBox="0 0 78 78" fill="none" aria-hidden="true">
+            <path id="tb-flip-top" d="M 10 34 A 31 31 0 0 1 68 34" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round" />
+            <path id="tb-flip-bot" d="M 68 44 A 31 31 0 0 1 10 44" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" />
+          </svg>
+          <svg class="tb-jump-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+            <path d="M6 12L12 6L18 12" />
+            <path d="M6 18L12 12L18 18" stroke="#38BDF8" />
+          </svg>
           <small>×2 FLIP</small>
         </button>
       </div>
@@ -83,10 +126,15 @@ export class TouchControls {
     this.joyZone = this.el.querySelector('#tb-joy-zone');
     this.joyBase = this.el.querySelector('#tb-joy-base');
     this.joyNub = this.el.querySelector('#tb-joy-nub');
+    this.joyArc = this.el.querySelector('#tb-joy-arc');
     this.boostBtn = this.el.querySelector('#tb-t-boost');
     this.boostRing = this.el.querySelector('#tb-t-boost-ring');
     this.boostNum = this.el.querySelector('#tb-t-boost-num');
+    this.boostVignette = this.el.querySelector('#tb-t-vignette');
     this.jumpBtn = this.el.querySelector('#tb-t-jump');
+    this.jumpRipple = this.el.querySelector('#tb-t-ripple');
+    this.flipTop = this.el.querySelector('#tb-flip-top');
+    this.flipBot = this.el.querySelector('#tb-flip-bot');
     this.camBtn = this.el.querySelector('#tb-t-cam');
 
     this.root.appendChild(this.el);
@@ -121,6 +169,7 @@ export class TouchControls {
       this._joyId = null;
       this._joyVec = { x: 0, y: 0 };
       this.joyNub.style.transform = 'translate(-50%, -50%)';
+      if (this.joyArc) this.joyArc.style.opacity = '0.3';
       this.joyBase.classList.remove('is-active');
       this.joyBase.style.left = '';
       this.joyBase.style.top = '';
@@ -136,13 +185,15 @@ export class TouchControls {
       e.preventDefault();
       this._boostId = e.pointerId;
       this.boostBtn.setPointerCapture?.(e.pointerId);
-      this.boostBtn.classList.add('is-pressed');
+      this.boostBtn.classList.add('is-boosting');
+      this.boostVignette?.classList.add('is-active');
       navigator.vibrate?.(10);
     };
     this._onBoostUp = (e) => {
       if (e.pointerId !== this._boostId) return;
       this._boostId = null;
-      this.boostBtn.classList.remove('is-pressed');
+      this.boostBtn.classList.remove('is-boosting');
+      this.boostVignette?.classList.remove('is-active');
     };
     this.boostBtn.addEventListener('pointerdown', this._onBoostDown);
     this.boostBtn.addEventListener('pointerup', this._onBoostUp);
@@ -154,6 +205,11 @@ export class TouchControls {
       this._jumpId = e.pointerId;
       this.jumpBtn.setPointerCapture?.(e.pointerId);
       this.jumpBtn.classList.add('is-pressed');
+      if (this.jumpRipple) {
+        this.jumpRipple.classList.remove('is-active');
+        void this.jumpRipple.offsetWidth;
+        this.jumpRipple.classList.add('is-active');
+      }
       const now = performance.now();
       const isDoubleTap = now - this._lastJumpTapMs <= DOUBLE_TAP_MS;
       this._lastJumpTapMs = now;
@@ -187,6 +243,11 @@ export class TouchControls {
       dy = (dy / dist) * JOY_MAX_RADIUS;
     }
     this.joyNub.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
+    if (this.joyArc) {
+      const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+      this.joyArc.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      this.joyArc.style.opacity = Math.max(0.3, Math.min(1, dist / JOY_MAX_RADIUS)).toFixed(2);
+    }
 
     const nx = dx / JOY_MAX_RADIUS;
     const ny = -dy / JOY_MAX_RADIUS; // up = positive throttle
@@ -254,8 +315,10 @@ export class TouchControls {
     if (!this.visible) return;
     const clamped = Math.max(0, Math.min(100, Math.round(boost)));
     this.boostNum.textContent = String(clamped);
-    this.boostRing.style.strokeDashoffset = (BOOST_CIRCUMFERENCE * (1 - clamped / 100)).toFixed(2);
+    this.boostRing.style.strokeDashoffset = String(100 - clamped);
     this.jumpBtn.classList.toggle('is-ready', Boolean(dodgeReady));
+    this.flipTop?.setAttribute('stroke', dodgeReady ? '#E0F2FE' : '#475569');
+    this.flipBot?.setAttribute('stroke', dodgeReady ? '#38BDF8' : '#334155');
   }
 
   resetInputs() {
@@ -264,8 +327,10 @@ export class TouchControls {
     this._jumpId = null;
     this._joyVec = { x: 0, y: 0 };
     this.joyNub.style.transform = 'translate(-50%, -50%)';
+    if (this.joyArc) this.joyArc.style.opacity = '0.3';
     this.joyBase.classList.remove('is-active');
-    this.boostBtn.classList.remove('is-pressed');
+    this.boostBtn.classList.remove('is-boosting');
+    this.boostVignette?.classList.remove('is-active');
     this.jumpBtn.classList.remove('is-pressed');
   }
 

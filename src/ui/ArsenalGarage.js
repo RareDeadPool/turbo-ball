@@ -6,13 +6,15 @@ import { BOOST_THEMES, RIM_STYLES } from '../graphics/cars/CarPartsLibrary.js';
 import { PAINT_FINISHES } from '../graphics/paint/CarPaintEngine.js';
 import { SPRAY_TOOLS, STENCIL_ICONS, SprayPaintTool, applyDecalsToRig, clearRigDecals } from '../graphics/paint/SprayPaintTool.js';
 import { GarageAnimator } from '../graphics/GarageAnimator.js';
+import { buildGarageShowroom } from '../graphics/GarageEnvironment.js';
 
 const STITCH_SWATCHES = ['#FFD000', '#00E5FF', '#FF1E56', '#FFFFFF', '#00E676', '#9D4EDD'];
 
+const HERO_POS = [4.8, 1.8, 5.5];
 const CAMERA_PRESETS = Object.freeze([
-  Object.freeze({ id: 'hero', label: '3/4', pos: [4.7, 1.9, 5.1], target: [0.0, 0.72, 0.0] }),
-  Object.freeze({ id: 'top', label: 'HOOD', pos: [0.0, 5.9, 1.8], target: [0.0, 0.65, 0.0] }),
-  Object.freeze({ id: 'left', label: 'SIDE', pos: [-5.8, 1.35, 0.2], target: [0.0, 0.68, 0.0] }),
+  Object.freeze({ id: 'hero', label: '3/4', pos: HERO_POS, target: [0.0, 0.88, 0.0] }),
+  Object.freeze({ id: 'top', label: 'HOOD', pos: [0.0, 5.2, 1.8], target: [0.0, 0.65, 0.0] }),
+  Object.freeze({ id: 'left', label: 'SIDE', pos: [-5.6, 1.35, 0.2], target: [0.0, 0.68, 0.0] }),
   Object.freeze({ id: 'rear', label: 'REAR', pos: [2.8, 1.65, -5.5], target: [0.0, 0.72, 0.0] }),
 ]);
 
@@ -66,10 +68,20 @@ export class ArsenalGarage {
     };
     this._onKeyDown = (e) => {
       if (!this.active) return;
+      const tag = document.activeElement?.tagName;
       if (e.code === 'F4') {
         e.preventDefault();
         this.calDrawer?.classList.toggle('is-open');
         this._syncCalibrationUI();
+        return;
+      }
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this._stepCar(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this._stepCar(1);
       }
     };
     this._onDragOver = (e) => {
@@ -112,72 +124,10 @@ export class ArsenalGarage {
   }
 
   _buildShowroom() {
-    this.group = new THREE.Group();
-    this.group.name = 'arsenal-garage-showroom';
-    this.group.visible = false;
-
-    const domeCanvas = document.createElement('canvas');
-    domeCanvas.width = 512; domeCanvas.height = 256;
-    const dg = domeCanvas.getContext('2d');
-    const bg = dg.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0.0, '#070a0f');
-    bg.addColorStop(0.45, '#111824');
-    bg.addColorStop(0.56, '#1a2736');
-    bg.addColorStop(0.68, '#090c12');
-    bg.addColorStop(1.0, '#05070a');
-    dg.fillStyle = bg; dg.fillRect(0, 0, 512, 256);
-    dg.fillStyle = 'rgba(205,240,255,0.48)';
-    dg.fillRect(60, 42, 130, 7); dg.fillRect(310, 42, 140, 7);
-    dg.fillStyle = 'rgba(255,208,0,0.22)';
-    dg.fillRect(195, 118, 120, 5);
-    this._domeTex = new THREE.CanvasTexture(domeCanvas);
-    this._domeTex.colorSpace = THREE.SRGBColorSpace;
-
-    this.group.add(
-      new THREE.Mesh(
-        new THREE.SphereGeometry(42, 32, 20),
-        new THREE.MeshBasicMaterial({ map: this._domeTex, side: THREE.BackSide, fog: false }),
-      ),
-    );
-
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(30, 64),
-      new THREE.MeshStandardMaterial({ color: '#0c1118', roughness: 0.48, metalness: 0.4 }),
-    );
-    floor.rotation.x = -Math.PI * 0.5; floor.position.y = -0.34; floor.receiveShadow = true;
-    this.group.add(floor);
-
-    this.turntable = new THREE.Group();
-    const deck = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.05, 4.45, 0.34, 64),
-      new THREE.MeshStandardMaterial({ color: '#18202c', roughness: 0.28, metalness: 0.78 }),
-    );
-    deck.position.y = -0.17; deck.receiveShadow = true;
-    const trim = new THREE.Mesh(
-      new THREE.TorusGeometry(3.45, 0.025, 8, 96),
-      new THREE.MeshStandardMaterial({ color: '#3b4d63', roughness: 0.28, metalness: 0.88 }),
-    );
-    trim.rotation.x = Math.PI * 0.5; trim.position.y = 0.005;
-    this.turntable.add(deck, trim);
-
-    this._ledRingMat = new THREE.MeshStandardMaterial({
-      color: '#00e5ff', emissive: '#00e5ff', emissiveIntensity: 2.2, roughness: 0.2, metalness: 0.1,
-    });
-    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(4.08, 0.042, 12, 96), this._ledRingMat);
-    ledRing.rotation.x = Math.PI * 0.5; ledRing.position.y = -0.02;
-    this.group.add(ledRing, this.turntable);
-
-    const hemi = new THREE.HemisphereLight('#c8dff8', '#141a24', 0.7);
-    this._keyLight = new THREE.SpotLight('#fff6ea', 102, 36, Math.PI * 0.28, 0.45, 1.4);
-    this._keyLight.position.set(5.5, 9.5, 6.2);
-    this._keyLight.castShadow = true;
-    this._keyLight.shadow.mapSize.set(1024, 1024);
-    this._keyLight.shadow.bias = -0.0004;
-    this._keyLight.target.position.set(0, 0.6, 0);
-
-    const fillL = new THREE.DirectionalLight('#00d5ff', 1.35); fillL.position.set(-9, 4.2, -5.5);
-    const rimR = new THREE.DirectionalLight('#ffb04a', 1.05); rimR.position.set(7.5, 3.8, -7.5);
-    this.group.add(hemi, this._keyLight, this._keyLight.target, fillL, rimR);
+    this._showroom = buildGarageShowroom({ heroYaw: Math.atan2(HERO_POS[0], HERO_POS[2]) });
+    this.group = this._showroom.group;
+    this.turntable = this._showroom.turntable;
+    this._keyLight = this._showroom.keyLight;
     this.group.add(this.sprayTool.cursorRing);
   }
 
@@ -187,31 +137,54 @@ export class ArsenalGarage {
     this.el.innerHTML = `
       <header class="gg-header">
         <div class="gg-h-left">
-          <button type="button" class="gg-back" id="gg-back-btn" title="Back to Menu"><span class="unskew">«</span></button>
-          <h1 class="gg-title">GARAGE <span>//</span> <em id="gg-title-sub" style="font-style:normal">SPRAY STUDIO</em></h1>
-          <span class="gg-src-pill" id="gg-src-pill">GLB</span>
+          <button type="button" class="gg-back" id="gg-back-btn" aria-label="Back to Main Menu" title="Back to Menu">«</button>
+          <h1 class="gg-title">GARAGE</h1>
         </div>
 
-        <nav class="gg-tabs" aria-label="Garage Tabs">
-          <button type="button" class="gg-tab" data-tab="chassis"><span class="unskew">CHASSIS</span></button>
-          <button type="button" class="gg-tab" data-tab="paint"><span class="unskew">PAINT &amp; LIVERY</span></button>
-          <button type="button" class="gg-tab is-active" data-tab="spray"><span class="unskew">SPRAY STUDIO</span></button>
-          <button type="button" class="gg-tab" data-tab="fx"><span class="unskew">WHEELS &amp; BOOST</span></button>
+        <nav class="gg-tabs" aria-label="Garage Sections">
+          <button type="button" class="gg-tab" data-tab="chassis">CHASSIS</button>
+          <button type="button" class="gg-tab" data-tab="paint">PAINT &amp; LIVERY</button>
+          <button type="button" class="gg-tab is-active" data-tab="spray">SPRAY STUDIO</button>
+          <button type="button" class="gg-tab" data-tab="fx">WHEELS &amp; BOOST</button>
         </nav>
 
         <div class="gg-h-right">
+          <div class="gg-spray-head-ctrls" id="gg-spray-head-ctrls">
+            <button type="button" class="vl-icon-btn" id="gg-undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
+            <button type="button" class="vl-icon-btn" id="gg-redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg></button>
+            <button type="button" class="gg-mirror" id="gg-mirror-btn"><span id="gg-mirror-label">MIRROR L ↔ R : ON</span></button>
+          </div>
           <button type="button" class="gg-panel-toggle" id="gg-panel-toggle">PANEL</button>
-          <button type="button" class="vl-icon-btn" id="gg-undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
-          <button type="button" class="vl-icon-btn" id="gg-redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg></button>
-          <button type="button" class="gg-mirror" id="gg-mirror-btn"><span id="gg-mirror-label">MIRROR L ↔ R : ON</span></button>
-          <button type="button" class="gg-equip" id="gg-equip-btn"><span>EQUIP CAR</span></button>
+          <button type="button" class="gg-equip" id="gg-equip-btn">EQUIP CAR</button>
         </div>
       </header>
 
-      <main class="gg-workspace">
-        <aside class="gg-tool-strip" id="gg-tool-strip" aria-label="Spray Tools"></aside>
+      <main class="gg-middle">
+        <div class="gg-stage-overlay">
+          <div class="gg-stage-plate">
+            <h2 class="gg-stage-name" id="gg-stage-name">TERMINATOR</h2>
+            <div class="gg-stage-meta">
+              <span id="gg-stage-idx">01 / 08</span>
+              <span class="gg-stage-dot">•</span>
+              <span id="gg-stage-cls">ARMORED MUSCLE</span>
+              <span class="gg-stage-dot">•</span>
+              <span class="gg-stage-src" id="gg-src-pill">GLB 3D</span>
+            </div>
+            <div class="gg-slot-bars" id="gg-slot-bars" role="tablist" aria-label="Arsenal Car Slots"></div>
+          </div>
 
-        <aside class="gg-inspector" aria-label="Customization Panel">
+          <button type="button" class="gg-stage-arrow is-left" id="gg-prev-car" aria-label="Previous Car" title="Previous Car (←)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M15 18L9 12L15 6"/></svg>
+          </button>
+
+          <button type="button" class="gg-stage-arrow is-right" id="gg-next-car" aria-label="Next Car" title="Next Car (→)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 18L15 12L9 6"/></svg>
+          </button>
+
+          <aside class="gg-tool-strip" id="gg-tool-strip" aria-label="Spray Tools"></aside>
+        </div>
+
+        <aside class="gg-inspector smoked-carbon" id="gg-inspector" aria-label="Car Customization Inspector">
           <section class="gg-tab-pane" data-pane="chassis">
             <div>
               <div class="gg-detail-name" id="gg-detail-name">TERMINATOR</div>
@@ -264,11 +237,17 @@ export class ArsenalGarage {
               <div class="gg-stencil-grid" id="gg-stencils"></div>
               <input type="range" id="gg-st-ang" min="-180" max="180" step="5" value="0" class="gg-hud-range is-cyan" style="margin-top:8px" />
             </div>
+            <div class="gg-spray-mob-row">
+              <button type="button" class="gg-small-btn" id="gg-undo-mob">UNDO</button>
+              <button type="button" class="gg-small-btn" id="gg-redo-mob">REDO</button>
+              <button type="button" class="gg-small-btn" id="gg-mirror-mob">MIRROR: ON</button>
+            </div>
             <div class="gg-btn-row-2" style="border-top:1px solid var(--outline);padding-top:8px">
               <button type="button" class="gg-small-btn is-danger" id="gg-clear-spray">CLEAR</button>
               <button type="button" class="gg-small-btn" id="gg-spin-btn">SPIN: OFF</button>
             </div>
-            <div class="gg-hint-tiny">LMB: Spray · RMB: Orbit · Alt+Click: Tag Mesh · F4: Calibrate · Drop .GLB anywhere</div>
+            <div class="gg-hint-tiny gg-hint-desk">LMB: Spray · RMB: Orbit · Alt+Click: Tag Mesh · F4: Calibrate · Drop .GLB anywhere</div>
+            <div class="gg-hint-tiny gg-hint-mob">Tap &amp; drag to spray • Two fingers to orbit</div>
           </section>
 
           <section class="gg-tab-pane" data-pane="fx">
@@ -309,10 +288,20 @@ export class ArsenalGarage {
       <footer class="gg-footer">
         <div class="gg-foot-left">
           <button type="button" class="gg-boost-btn" id="gg-boost-test"><span class="unskew">TEST BOOST</span></button>
-          <div class="gg-cam-tabs" id="gg-cam-bar"></div>
-          <button type="button" class="gg-cam-btn" id="gg-cal-toggle" title="Dev Calibration (F4)"><span class="unskew">F4 CAL</span></button>
         </div>
-        <div class="gg-car-dock" id="gg-car-dock"></div>
+
+        <div class="gg-foot-center">
+          <div class="gg-cam-tabs" id="gg-cam-bar"></div>
+          <button type="button" class="gg-spin-foot" id="gg-spin-foot" title="Toggle Turntable Spin">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7c-5.52 0-10 2.01-10 4.5 0 2.13 3.28 3.91 7.67 4.38L8 17.55 9.41 19l4-4-4-4L8 12.41l1.79 1.79C6.16 13.86 4 12.71 4 11.5 4 9.84 7.58 8.5 12 8.5s8 1.34 8 3c0 1.07-1.57 2.05-4 2.58v1.53c3.48-.58 6-2.18 6-4.11C22 9.01 17.52 7 12 7z"/></svg>
+            <span>SPIN</span>
+          </button>
+        </div>
+
+        <div class="gg-foot-right">
+          <span class="gg-switch-hint">← / → SWITCH CAR</span>
+          <button type="button" class="gg-cam-btn" id="gg-cal-toggle" title="Dev Calibration (F4)">F4 CAL</button>
+        </div>
       </footer>
 
       <div class="gg-cal-drawer" id="gg-cal-drawer">
@@ -363,14 +352,33 @@ export class ArsenalGarage {
     this.root.appendChild(this.el);
   }
 
+  _stepCar(delta) {
+    const idx = ARSENAL_CARS.findIndex((c) => c.id === this.carId);
+    const next = idx < 0
+      ? (delta >= 0 ? 0 : ARSENAL_CARS.length - 1)
+      : (idx + delta + ARSENAL_CARS.length) % ARSENAL_CARS.length;
+    this.selectCar(ARSENAL_CARS[next].id);
+    if (navigator.vibrate) navigator.vibrate(12);
+  }
+
   _populateControls() {
-    const dock = this.el.querySelector('#gg-car-dock');
+    this.el.querySelector('#gg-prev-car').addEventListener('click', () => this._stepCar(-1));
+    this.el.querySelector('#gg-next-car').addEventListener('click', () => this._stepCar(1));
+
+    const slotWrap = this.el.querySelector('#gg-slot-bars');
     for (const meta of ARSENAL_CARS) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'gg-car-chip'; b.dataset.carId = meta.id;
-      b.innerHTML = `<span class="unskew">${meta.name}</span>`;
-      b.addEventListener('click', () => this.selectCar(meta.id));
-      dock.appendChild(b);
+      b.type = 'button';
+      b.className = 'gg-slot-bar';
+      b.dataset.carId = meta.id;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-label', `Select ${meta.name}`);
+      b.title = meta.name;
+      b.addEventListener('click', () => {
+        this.selectCar(meta.id);
+        if (navigator.vibrate) navigator.vibrate(12);
+      });
+      slotWrap.appendChild(b);
     }
 
     const toolStrip = this.el.querySelector('#gg-tool-strip');
@@ -460,7 +468,10 @@ export class ArsenalGarage {
     this.el.querySelector('#gg-equip-btn').addEventListener('click', exit);
     this.el.querySelector('#gg-undo').addEventListener('click', () => this.sprayTool.undo());
     this.el.querySelector('#gg-redo').addEventListener('click', () => this.sprayTool.redo());
+    this.el.querySelector('#gg-undo-mob')?.addEventListener('click', () => this.sprayTool.undo());
+    this.el.querySelector('#gg-redo-mob')?.addEventListener('click', () => this.sprayTool.redo());
     this.el.querySelector('#gg-mirror-btn').addEventListener('click', () => { this.sprayTool.mirror = !this.sprayTool.mirror; this._syncSprayUI(); });
+    this.el.querySelector('#gg-mirror-mob')?.addEventListener('click', () => { this.sprayTool.mirror = !this.sprayTool.mirror; this._syncSprayUI(); });
 
     this.el.querySelector('#gg-primary-col').addEventListener('input', (e) => {
       this._patchLoadout({ primaryColor: e.target.value });
@@ -491,6 +502,7 @@ export class ArsenalGarage {
     });
     this.el.querySelector('#gg-clear-spray').addEventListener('click', () => this.sprayTool.clearLayer());
     this.el.querySelector('#gg-spin-btn').addEventListener('click', () => { this.spinEnabled = !this.spinEnabled; this._syncStageButtons(); });
+    this.el.querySelector('#gg-spin-foot').addEventListener('click', () => { this.spinEnabled = !this.spinEnabled; this._syncStageButtons(); });
 
     this.el.querySelector('#gg-rim-col').addEventListener('input', (e) => { this._patchLoadout({ rimColor: e.target.value }); this.rig?.setRimColor?.(e.target.value); });
     this.el.querySelector('#gg-cal-col').addEventListener('input', (e) => { this._patchLoadout({ caliperColor: e.target.value }); this.rig?.setCaliperColor?.(e.target.value); });
@@ -592,9 +604,12 @@ export class ArsenalGarage {
     const oc = this.cameraCtrl.controls;
     if (oc) {
       oc.enabled = true;
-      oc.minDistance = 2.6;
-      oc.maxDistance = 12.0;
-      oc.maxPolarAngle = Math.PI * 0.49;
+      this._prevPan = oc.enablePan;
+      oc.enablePan = false; // panning would let the camera leave the room
+      oc.minDistance = 3.4;
+      oc.maxDistance = 8.8;
+      oc.minPolarAngle = 0.18;
+      oc.maxPolarAngle = Math.PI * 0.48;
       oc.addEventListener('start', this._onOrbitStart);
     }
 
@@ -616,6 +631,7 @@ export class ArsenalGarage {
     this.sprayTool.setEnabled(false);
     this.sprayTool.setCarRig(null);
     this.group.visible = false;
+    this._showroom?.release();
     this.calDrawer?.classList.remove('is-open');
     this.dropOverlay?.classList.remove('is-active');
     this.testBoost = false;
@@ -626,6 +642,8 @@ export class ArsenalGarage {
       oc.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
       oc.minDistance = this.cameraCtrl.config.orbit?.minDistance ?? 8;
       oc.maxDistance = this.cameraCtrl.config.orbit?.maxDistance ?? 220;
+      oc.enablePan = this._prevPan;
+      oc.minPolarAngle = this.cameraCtrl.config.orbit?.minPolarAngle ?? 0;
       oc.maxPolarAngle = this.cameraCtrl.config.orbit?.maxPolarAngle ?? Math.PI / 2.1;
       oc.enabled = false;
     }
@@ -635,11 +653,14 @@ export class ArsenalGarage {
   setTab(tabId) {
     if (!TAB_TITLES[tabId]) return;
     this.activeTab = tabId;
-    this.el.querySelector('#gg-title-sub').textContent = TAB_TITLES[tabId];
+    const isSprayTab = tabId === 'spray';
     for (const btn of this.el.querySelectorAll('.gg-tab')) btn.classList.toggle('is-active', btn.dataset.tab === tabId);
     for (const pane of this.el.querySelectorAll('.gg-tab-pane')) pane.classList.toggle('is-open', pane.dataset.pane === tabId);
-    const inSpray = this.active && tabId === 'spray';
-    this.el.querySelector('#gg-tool-strip').classList.toggle('is-hidden', tabId !== 'spray');
+    this.el.querySelector('#gg-spray-head-ctrls')?.classList.toggle('is-visible', isSprayTab);
+    this.el.querySelector('#gg-prev-car')?.classList.toggle('is-spray-mode', isSprayTab);
+    this.el.querySelector('#gg-next-car')?.classList.toggle('is-spray-mode', isSprayTab);
+    const inSpray = this.active && isSprayTab;
+    this.el.querySelector('#gg-tool-strip').classList.toggle('is-hidden', !isSprayTab);
     this.sprayTool.setEnabled(inSpray);
     if (inSpray) { this.spinEnabled = false; this._syncStageButtons(); }
     const oc = this.cameraCtrl.controls;
@@ -710,7 +731,7 @@ export class ArsenalGarage {
     this._syncPresetButtons();
   }
   _patchLoadout(patch) { this.loadout = this.save.updateCarLoadout(this.carId, patch); }
-  _applyAccentVisual(hex) { this.rig?.setAccentColor?.(hex); this._ledRingMat.color.set(hex); this._ledRingMat.emissive.set(hex); }
+  _applyAccentVisual(hex) { this.rig?.setAccentColor?.(hex); }
 
   _scheduleDecalPersist() {
     clearTimeout(this._decalSaveTimer);
@@ -784,6 +805,7 @@ export class ArsenalGarage {
 
   update(dt) {
     if (!this.active) return;
+    this._showroom?.update(dt, this.testBoost);
     if (this.spinEnabled && this.activeTab !== 'spray') this.turntable.rotation.y += dt * 0.28;
     if (this.rig) {
       for (const flame of this.rig.flames) {
@@ -797,7 +819,20 @@ export class ArsenalGarage {
 
   _syncAllUI() {
     const meta = getCarMeta(this.carId);
-    for (const c of this.el.querySelectorAll('.gg-car-chip')) c.classList.toggle('is-active', c.dataset.carId === this.carId);
+    const curIdx = ARSENAL_CARS.findIndex((c) => c.id === this.carId);
+    const isCustom = this.carId === '__custom__';
+    this._showroom?.setCar(isCustom ? 'CUSTOM GLB' : meta.name.toUpperCase(), isCustom ? 'IMPORTED MODEL' : meta.classLabel.toUpperCase());
+    const stageName = this.el.querySelector('#gg-stage-name');
+    const stageIdx = this.el.querySelector('#gg-stage-idx');
+    const stageCls = this.el.querySelector('#gg-stage-cls');
+    if (stageName) stageName.textContent = isCustom ? 'CUSTOM GLB' : meta.name;
+    if (stageIdx) stageIdx.textContent = curIdx >= 0 ? `${String(curIdx + 1).padStart(2, '0')} / ${String(ARSENAL_CARS.length).padStart(2, '0')}` : 'CUSTOM';
+    if (stageCls) stageCls.textContent = isCustom ? 'IMPORTED MODEL' : meta.classLabel.toUpperCase();
+    for (const bar of this.el.querySelectorAll('.gg-slot-bar')) {
+      const active = bar.dataset.carId === this.carId;
+      bar.classList.toggle('is-active', active);
+      bar.setAttribute('aria-selected', String(active));
+    }
     const pill = this.el.querySelector('#gg-src-pill');
     if (pill) {
       pill.textContent = this.rig?.isGLB ? 'GLB 3D' : 'FALLBACK';
@@ -844,6 +879,8 @@ export class ArsenalGarage {
     const mirBtn = this.el.querySelector('#gg-mirror-btn');
     mirBtn.classList.toggle('is-off', !this.sprayTool.mirror);
     this.el.querySelector('#gg-mirror-label').textContent = `MIRROR L ↔ R : ${this.sprayTool.mirror ? 'ON' : 'OFF'}`;
+    const mirMob = this.el.querySelector('#gg-mirror-mob');
+    if (mirMob) mirMob.textContent = `MIRROR: ${this.sprayTool.mirror ? 'ON' : 'OFF'}`;
   }
 
   _syncFXUI() {
@@ -860,6 +897,8 @@ export class ArsenalGarage {
   _syncStageButtons() {
     const spin = this.el.querySelector('#gg-spin-btn');
     if (spin) spin.textContent = `SPIN: ${this.spinEnabled ? 'ON' : 'OFF'}`;
+    const spinFoot = this.el.querySelector('#gg-spin-foot');
+    if (spinFoot) spinFoot.classList.toggle('is-on', this.spinEnabled);
     const boost = this.el.querySelector('#gg-boost-test');
     if (boost) { boost.classList.toggle('is-on', this.testBoost); boost.querySelector('.unskew').textContent = this.testBoost ? 'STOP BOOST' : 'TEST BOOST'; }
   }
@@ -880,12 +919,8 @@ export class ArsenalGarage {
     this.close();
     this.animator.dispose();
     this.sprayTool.dispose();
-    const geos = new Set(); const mats = new Set();
-    this.group.traverse((o) => { if (o.geometry) geos.add(o.geometry); if (o.material) mats.add(o.material); });
-    for (const g of geos) g.dispose();
-    for (const m of mats) m.dispose();
-    this._domeTex?.dispose();
-    this.group.removeFromParent();
+    this._showroom?.dispose();
+    this._showroom = null;
     this.el.remove();
   }
 }

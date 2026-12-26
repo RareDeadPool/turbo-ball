@@ -27,6 +27,8 @@ export const AI_DIFFICULTIES = Object.freeze({
     kickoffFlip: false,
     jumpSaves: false,
     airRecover: false,
+    unflipDelay: 0.72,
+    unflipCooldown: 1.05,
     steerDeadzone: 0.14,
     reactionLag: 0.16,
   }),
@@ -45,6 +47,8 @@ export const AI_DIFFICULTIES = Object.freeze({
     kickoffFlip: true,
     jumpSaves: true,
     airRecover: true,
+    unflipDelay: 0.34,
+    unflipCooldown: 0.72,
     steerDeadzone: 0.068,
     reactionLag: 0.035,
   }),
@@ -63,6 +67,8 @@ export const AI_DIFFICULTIES = Object.freeze({
     kickoffFlip: true,
     jumpSaves: true,
     airRecover: true,
+    unflipDelay: 0.16,
+    unflipCooldown: 0.58,
     steerDeadzone: 0.04,
     reactionLag: 0.0,
   }),
@@ -97,7 +103,7 @@ export class TeamAIController {
     this._roleTimer = 0;
     this._roles = new Map(); // carId -> 'striker' | 'support'
     this._botStates = new Map();
-    this._stats = { flips: 0, saves: 0, airRecovers: 0, padRoutes: 0 };
+    this._stats = { flips: 0, saves: 0, airRecovers: 0, unflips: 0, padRoutes: 0 };
   }
 
   setDifficulty(id) {
@@ -112,6 +118,8 @@ export class TeamAIController {
       s.pendingFlip = 0;
       s.stuckTimer = 0;
       s.reverseTimer = 0;
+      s.flippedTimer = 0;
+      s.unflipCooldown = 0;
       s.reactionTimer = 0;
       s.lastAction = 'idle';
     }
@@ -135,6 +143,8 @@ export class TeamAIController {
         pendingFlip: 0,
         stuckTimer: 0,
         reverseTimer: 0,
+        flippedTimer: 0,
+        unflipCooldown: 0,
         reactionTimer: 0,
         cachedTarget: { x: 0, z: 0 },
         lastAction: 'idle',
@@ -261,6 +271,8 @@ export class TeamAIController {
           st.pendingFlip = 0;
           st.stuckTimer = 0;
           st.reverseTimer = 0;
+          st.flippedTimer = 0;
+          st.unflipCooldown = 0;
           out.set(e.car.id, {});
         }
       }
@@ -326,6 +338,7 @@ export class TeamAIController {
 
     const pos = car.currState.position;
     const rot = car.currState.rotation;
+    const vel = car.currState.linearVelocity;
     const speed = car.currState.speed;
 
     const fwd = rotateVec(0, 0, 1, rot);
@@ -335,24 +348,61 @@ export class TeamAIController {
     const carFwdX = fwd.x / fLen;
     const carFwdZ = fwd.z / fLen;
 
-    // 1. Airborne upright recovery (when not mid-dodge) so bots land cleanly on all 4 wheels!
-    if (!car.grounded && controller.state !== 'dodging' && diff.airRecover && st.pendingFlip <= 0) {
-      const pitchErr = fwd.y; // >0 nose up => press W (accelerate) to pitch nose down
-      const rollErr = right.y; // >0 right wing high => airRollRight to level out
-      this._stats.airRecovers += 1;
-      return {
-        accelerate: pitchErr > 0.14,
-        brake: pitchErr < -0.18,
-        steerLeft: false,
-        steerRight: false,
-        boost: up.y > 0.85 && car.boost > 20 && isKickoff,
-        handbrake: false,
-        airRollLeft: rollErr < -0.12,
-        airRollRight: rollErr > 0.12,
-      };
+    const isFlipped = up.y < 0.45;
+    if (car.grounded || up.y >= 0.55) {
+      st.flippedTimer = 0;
+    }
+    if (st.unflipCooldown > 0) st.unflipCooldown = Math.max(0, st.unflipCooldown - dt);
+
+    // 1. Natural upright / turtle-flip recovery so bots never get stranded on their roof or side!
+    if (!car.grounded && controller.state !== 'dodging' && st.pendingFlip <= 0) {
+      // Exact cross(up, worldUp) projected onto car forward/right (works from ANY angle, incl. inverted).
+      const rollAxisErr = -up.z * fwd.x + up.x * fwd.z;
+      const pitchAxisErr = -up.z * right.x + up.x * right.z;
+
+      if (isFlipped && Math.abs(vel.y) < 5.5 && pos.y < 4.5) {
+        st.flippedTimer += dt;
+        const waitTime = (diff.unflipDelay ?? 0.34) * (0.9 + (pers.aggression - 0.88));
+        if (st.flippedTimer >= waitTime && st.unflipCooldown <= 0 && controller.flipCooldown <= 0) {
+          controller.queueJumpPress();
+          st.flippedTimer = 0;
+          st.unflipCooldown = diff.unflipCooldown ?? 0.72;
+          this._stats.unflips += 1;
+        }
+      }
+
+      if (diff.airRecover || isFlipped) {
+        // When badly inverted (up.y <= 0.15), commit cleanly to air-rolling to the nearest side;
+        // once upright enough (up.y > 0.15), level pitch too so landings are crisp on all 4 wheels.
+        const deadRoll = isFlipped ? 0.04 : 0.1;
+        let airRollRight = false;
+        let airRollLeft = false;
+        if (Math.abs(rollAxisErr) > deadRoll) {
+          airRollRight = rollAxisErr > 0;
+          airRollLeft = rollAxisErr < 0;
+        } else if (up.y < 0.1) {
+          airRollRight = pers.preferredPost > 0;
+          airRollLeft = pers.preferredPost <= 0;
+        }
+
+        const standingVertical = Math.abs(fwd.y) > 0.55;
+        const levelPitch = standingVertical || (up.y > 0.15 && diff.airRecover);
+        this._stats.airRecovers += 1;
+        st.lastAction = isFlipped ? 'unflip' : 'air-recover';
+        return {
+          accelerate: levelPitch && pitchAxisErr > 0.14,
+          brake: levelPitch && pitchAxisErr < -0.18,
+          steerLeft: isFlipped && pers.preferredPost <= 0,
+          steerRight: isFlipped && pers.preferredPost > 0,
+          boost: up.y > 0.85 && car.boost > 20 && isKickoff,
+          handbrake: false,
+          airRollLeft: !standingVertical && airRollLeft,
+          airRollRight: !standingVertical && airRollRight,
+        };
+      }
     }
 
-    // 2. Wall / post stuck recovery (>0.75s stalled)
+    // 2. Wall / post / wedged stuck recovery (>0.75s stalled)
     if (st.reverseTimer > 0) {
       st.reverseTimer -= dt;
       st.lastAction = 'recover';
@@ -367,11 +417,17 @@ export class TeamAIController {
         airRollRight: false,
       };
     }
-    if (car.grounded && speed < 1.9) {
+    if (speed < 1.9 && Math.abs(vel.y) < 2.5) {
       st.stuckTimer += dt;
       if (st.stuckTimer > 0.75) {
         st.stuckTimer = 0;
-        st.reverseTimer = 0.52;
+        if (car.grounded) {
+          st.reverseTimer = 0.52;
+        } else if (st.unflipCooldown <= 0 && controller.flipCooldown <= 0) {
+          controller.queueJumpPress();
+          st.unflipCooldown = diff.unflipCooldown ?? 0.72;
+          this._stats.unflips += 1;
+        }
       }
     } else {
       st.stuckTimer = 0;
