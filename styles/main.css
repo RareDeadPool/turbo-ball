@@ -1687,22 +1687,46 @@ button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px;
   border: 2px solid var(--primary); box-shadow: 0 0 10px var(--primary);
 }
 
-/* Right Ergonomic Thumb-Arc Action Cluster (176x142) */
+/* Right Ergonomic Thumb-Arc Action Cluster (200x164, incl. PUBG/CODM Free-Look Eye button) */
 .tb-action-arc {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
-  width: 176px; height: 142px;
+  width: 200px; height: 164px;
   transform-origin: bottom right;
   transform: scale(var(--tc-scale));
   pointer-events: none;
 }
+.tb-look-wrap {
+  position: absolute; top: 0; left: 52px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.tb-look-btn {
+  width: 50px; height: 50px; border-radius: 50%;
+  pointer-events: auto; touch-action: none;
+  background: rgba(10, 14, 20, 0.72); backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(248, 250, 252, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.5);
+  color: var(--on-surface); display: flex; align-items: center; justify-content: center;
+  transition: transform 90ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+.tb-look-btn svg { width: 22px; height: 22px; }
+.tb-look-btn.is-looking {
+  transform: scale(1.08);
+  border-color: var(--primary); color: var(--primary);
+  box-shadow: 0 0 20px rgba(255, 90, 0, 0.55), inset 0 0 10px rgba(255, 90, 0, 0.25);
+}
+.tb-look-lbl {
+  font-family: 'Barlow', var(--font-ui); font-size: 9px; font-weight: 800; line-height: 1;
+  padding: 2px 5px; border-radius: 3px; letter-spacing: 0.6px;
+  background: rgba(10, 13, 18, 0.85); border: 1px solid rgba(248, 250, 252, 0.22); color: var(--on-surface);
+}
 .tb-cam-wrap {
-  position: absolute; top: 0; right: 4px;
+  position: absolute; top: 8px; right: 2px;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
 .tb-cam-btn {
-  width: 46px; height: 46px; border-radius: 50%;
+  width: 42px; height: 42px; border-radius: 50%;
   pointer-events: auto; touch-action: none;
   background: rgba(10, 14, 20, 0.68); backdrop-filter: blur(10px);
   border: 1px solid rgba(56, 189, 248, 0.45);
@@ -1710,7 +1734,7 @@ button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px;
   color: var(--secondary); display: flex; align-items: center; justify-content: center;
   transition: transform 90ms ease-out;
 }
-.tb-cam-btn svg { width: 20px; height: 20px; }
+.tb-cam-btn svg { width: 19px; height: 19px; }
 .tb-cam-btn:active { transform: scale(0.92); border-color: var(--primary); color: var(--primary); }
 .tb-cam-lbl {
   font-family: 'Barlow', var(--font-ui); font-size: 9px; font-weight: 800; line-height: 1;
@@ -1719,7 +1743,7 @@ button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px;
 }
 
 .tb-boost-btn {
-  position: absolute; left: 0; bottom: 20px; width: 72px; height: 72px;
+  position: absolute; left: 24px; bottom: 22px; width: 72px; height: 72px;
   border-radius: 50%; pointer-events: auto; touch-action: none; border: none;
   background: radial-gradient(circle at 50% 35%, rgba(28, 34, 46, 0.88) 0%, rgba(10, 14, 20, 0.94) 80%);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.14), 0 8px 18px rgba(0, 0, 0, 0.55);

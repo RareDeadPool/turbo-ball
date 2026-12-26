@@ -31,11 +31,21 @@ docker run -d --name turboball -p 8787:8787 --restart unless-stopped turboball
 ```
 Verify: `curl http://localhost:8787/health`
 
-## Option 4 — Split Static Frontend (Vercel / Netlify) + Node Backend
-If you host `dist/` separately on Vercel or Netlify:
+## Option 4 — Vercel (Static Frontend) + Render/Railway (WebSocket Backend)
+Vercel automatically reads [`vercel.json`](../vercel.json) (proper `.glb`/`.wasm` MIME types, immutable bundle caching, and safe SPA rewrites that return real `404`s for missing assets).
+
+> **Important:** Vercel serverless functions cannot host the persistent 60 Hz stateful Rapier WebSocket server (`server/index.js`). Single-player (`1v1`, `2v2`, `Freeplay`), Garage, Spray Studio, and mobile controls run 100% on Vercel; for online multiplayer, also run `server/index.js` on Render/Railway/Docker.
+
+1. Push the latest `main` branch to `https://github.com/RareDeadPool/turbo-ball`.
+2. In [Vercel](https://vercel.com/new), import `RareDeadPool/turbo-ball` (framework auto-detected as Vite from `vercel.json`).
+3. *(Optional, for live multiplayer)* Add Environment Variable:
+   - `VITE_MP_SERVER_URL` = `wss://<your-render-or-railway-host>/ws`
+4. Click **Deploy**.
+
+### Alternate Static Host (Netlify)
 - Build command: `npm run build`
 - Output directory: `dist`
-- Set env var: `VITE_MP_SERVER_URL=wss://<your-backend-host>/ws`
+- Env var (for multiplayer): `VITE_MP_SERVER_URL=wss://<your-backend-host>/ws`
 
 ## Environment Variables
 | Variable | Default | Purpose |

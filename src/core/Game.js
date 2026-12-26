@@ -228,6 +228,10 @@ export class Game {
           }
         },
         onRecenter: () => this.toggleBallCam(),
+        onCameraLook: (dx, dy) => {
+          if (this.fsm.state === GAME_STATES.PAUSED || this.fsm.state === GAME_STATES.GARAGE) return;
+          this.chaseCamera?.applyLookDelta(dx, dy, 1.95);
+        },
       });
       this.touchControls.setConfig({
         mode: this.save.settings.touchControls ?? 'auto',

@@ -38,6 +38,7 @@ export class GameCamera {
     this.targetZoom = config.chase.distance;
 
     this._dragging = false;
+    this._dragPointerId = null;
     this._lastX = 0;
     this._lastY = 0;
     this._domElement = null;
@@ -68,8 +69,18 @@ export class GameCamera {
     this.mouseActive = Boolean(enabled);
     if (!this.mouseActive) {
       this._dragging = false;
+      this._dragPointerId = null;
       this.releasePointerLock();
     }
+  }
+
+  /** Applies calm, spike-clamped yaw/pitch delta from desktop mouse or mobile free-look button. */
+  applyLookDelta(rawDx, rawDy, sensMultiplier = 1.0) {
+    const dx = Math.max(-80, Math.min(80, rawDx));
+    const dy = Math.max(-80, Math.min(80, rawDy));
+    const sens = 0.0022 * this.sensitivityScale * sensMultiplier;
+    this.targetYaw -= dx * sens;
+    this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + dy * sens, -0.08, 0.92);
   }
 
   setSensitivity(scale = 1.0) {
@@ -214,11 +225,13 @@ export class GameCamera {
 
   _onPointerDown(event) {
     if (!this.mouseActive) return;
+    if (this._dragPointerId !== null) return;
     this._dragging = true;
+    this._dragPointerId = event.pointerId;
     this._lastX = event.clientX;
     this._lastY = event.clientY;
-    // Engage Pointer Lock on left-click for true FPS/TPS mouse camera control
-    if (event.button === 0 && document.pointerLockElement !== this._domElement) {
+    // Engage Pointer Lock only on desktop mouse left-click (skip on touchscreens)
+    if (event.pointerType === 'mouse' && event.button === 0 && document.pointerLockElement !== this._domElement) {
       try {
         const res = this._domElement?.requestPointerLock?.();
         if (res && typeof res.catch === 'function') res.catch(() => {});
@@ -228,27 +241,23 @@ export class GameCamera {
     }
   }
 
-  _onPointerUp() {
+  _onPointerUp(event) {
+    if (this._dragPointerId !== null && event.pointerId !== this._dragPointerId) return;
     this._dragging = false;
+    this._dragPointerId = null;
   }
 
   _onPointerMove(event) {
     if (!this.mouseActive) return;
     const isLocked = document.pointerLockElement === this._domElement;
-    if (!this._dragging && !isLocked) return;
+    if (!isLocked && (!this._dragging || event.pointerId !== this._dragPointerId)) return;
 
     const rawDx = isLocked ? event.movementX : event.clientX - this._lastX;
     const rawDy = isLocked ? event.movementY : event.clientY - this._lastY;
     this._lastX = event.clientX;
     this._lastY = event.clientY;
 
-    // Clamp single-frame browser movement spikes so camera never whips
-    const dx = Math.max(-80, Math.min(80, rawDx));
-    const dy = Math.max(-80, Math.min(80, rawDy));
-    const baseSens = 0.0022 * this.sensitivityScale;
-
-    this.targetYaw -= dx * baseSens;
-    this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + dy * baseSens, -0.08, 0.92);
+    this.applyLookDelta(rawDx, rawDy, event.pointerType === 'touch' ? 1.85 : 1.0);
   }
 
   _onWheel(event) {

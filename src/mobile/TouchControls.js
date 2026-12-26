@@ -13,22 +13,26 @@ const DOUBLE_TAP_MS = 300;
  * - Supports mode: 'auto' | 'on' | 'off', plus opacity & scale customization for desktop testing
  */
 export class TouchControls {
-  constructor(rootEl, { onJump = () => {}, onRecenter = () => {} } = {}) {
+  constructor(rootEl, { onJump = () => {}, onRecenter = () => {}, onCameraLook = () => {} } = {}) {
     this.root = rootEl;
     this.onJump = onJump;
     this.onRecenter = onRecenter;
+    this.onCameraLook = onCameraLook;
 
     this.mode = 'auto'; // 'auto' | 'on' | 'off'
     this._seenTouch = false;
     this.active = false;
     this.visible = false;
 
-    // Independent pointer IDs so left & right thumbs never cancel each other
+    // Independent pointer IDs so left joystick, boost, jump & free-look eye never cancel each other
     this._joyId = null;
     this._joyOrigin = { x: 0, y: 0 };
     this._joyVec = { x: 0, y: 0 }; // normalized -1..1
     this._boostId = null;
     this._jumpId = null;
+    this._lookId = null;
+    this._lookLast = { x: 0, y: 0 };
+    this._lastLookTapMs = 0;
     this._lastJumpTapMs = 0;
 
     this._onFirstTouch = () => {
@@ -75,6 +79,17 @@ export class TouchControls {
 
       <!-- Bottom-right Ergonomic Thumb-Arc Action Cluster -->
       <div class="tb-action-arc">
+        <!-- PUBG / CODM-style Free-Look Camera Eye Button (drag to orbit 360°, double-tap to recenter) -->
+        <div class="tb-look-wrap">
+          <button type="button" class="tb-look-btn" id="tb-t-look" aria-label="Drag to Move Camera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+              <circle cx="12" cy="12" r="3" fill="currentColor" />
+            </svg>
+          </button>
+          <span class="tb-look-lbl">LOOK</span>
+        </div>
+
         <div class="tb-cam-wrap">
           <button type="button" class="tb-cam-btn" id="tb-t-cam" aria-label="Recenter Camera">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -135,6 +150,7 @@ export class TouchControls {
     this.jumpRipple = this.el.querySelector('#tb-t-ripple');
     this.flipTop = this.el.querySelector('#tb-flip-top');
     this.flipBot = this.el.querySelector('#tb-flip-bot');
+    this.lookBtn = this.el.querySelector('#tb-t-look');
     this.camBtn = this.el.querySelector('#tb-t-cam');
 
     this.root.appendChild(this.el);
@@ -225,9 +241,45 @@ export class TouchControls {
     this.jumpBtn.addEventListener('pointerup', this._onJumpUp);
     this.jumpBtn.addEventListener('pointercancel', this._onJumpUp);
 
+    // PUBG / CODM-style Free-Look Eye button (drag smoothly anywhere to look 360°; double-tap recenters)
+    this._onLookDown = (e) => {
+      if (this._lookId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._lookId = e.pointerId;
+      this._lookLast = { x: e.clientX, y: e.clientY };
+      this.lookBtn.setPointerCapture?.(e.pointerId);
+      this.lookBtn.classList.add('is-looking');
+      const now = performance.now();
+      if (now - this._lastLookTapMs <= DOUBLE_TAP_MS) {
+        this.onRecenter();
+      }
+      this._lastLookTapMs = now;
+      navigator.vibrate?.(8);
+    };
+    this._onLookMove = (e) => {
+      if (e.pointerId !== this._lookId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const dx = e.clientX - this._lookLast.x;
+      const dy = e.clientY - this._lookLast.y;
+      this._lookLast = { x: e.clientX, y: e.clientY };
+      this.onCameraLook(dx, dy);
+    };
+    this._onLookUp = (e) => {
+      if (e.pointerId !== this._lookId) return;
+      this._lookId = null;
+      this.lookBtn.classList.remove('is-looking');
+    };
+    this.lookBtn.addEventListener('pointerdown', this._onLookDown);
+    this.lookBtn.addEventListener('pointermove', this._onLookMove);
+    this.lookBtn.addEventListener('pointerup', this._onLookUp);
+    this.lookBtn.addEventListener('pointercancel', this._onLookUp);
+
     // Recenter Camera pill
     this._onCamDown = (e) => {
       e.preventDefault();
+      e.stopPropagation();
       navigator.vibrate?.(8);
       this.onRecenter();
     };
@@ -325,6 +377,7 @@ export class TouchControls {
     this._joyId = null;
     this._boostId = null;
     this._jumpId = null;
+    this._lookId = null;
     this._joyVec = { x: 0, y: 0 };
     this.joyNub.style.transform = 'translate(-50%, -50%)';
     if (this.joyArc) this.joyArc.style.opacity = '0.3';
@@ -332,6 +385,7 @@ export class TouchControls {
     this.boostBtn.classList.remove('is-boosting');
     this.boostVignette?.classList.remove('is-active');
     this.jumpBtn.classList.remove('is-pressed');
+    this.lookBtn?.classList.remove('is-looking');
   }
 
   dispose() {
@@ -346,6 +400,10 @@ export class TouchControls {
     this.jumpBtn.removeEventListener('pointerdown', this._onJumpDown);
     this.jumpBtn.removeEventListener('pointerup', this._onJumpUp);
     this.jumpBtn.removeEventListener('pointercancel', this._onJumpUp);
+    this.lookBtn.removeEventListener('pointerdown', this._onLookDown);
+    this.lookBtn.removeEventListener('pointermove', this._onLookMove);
+    this.lookBtn.removeEventListener('pointerup', this._onLookUp);
+    this.lookBtn.removeEventListener('pointercancel', this._onLookUp);
     this.camBtn.removeEventListener('pointerdown', this._onCamDown);
     this.el?.remove();
   }
