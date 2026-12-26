@@ -103,15 +103,13 @@ export class PostProcessing {
       radialModulation: true,
       modulationOffset: 0.25,
     });
-    this._aberrationPass = new EffectPass(this.camera, this.aberration);
-    this._aberrationPass.enabled = false; // Skip full-screen pass unless supersonic!
-    this.composer.addPass(this._aberrationPass);
+    // Keep the final EffectPass permanently enabled so EffectComposer always renders to screen.
+    this.composer.addPass(new EffectPass(this.camera, this.aberration));
     this.composer.setSize(this._size.width, this._size.height, false);
   }
 
   setAberration(amount) {
     this.aberration?.offset.set(amount, amount * 0.5);
-    if (this._aberrationPass) this._aberrationPass.enabled = amount > 0.0001;
   }
 
   setSize({ width, height }) {
@@ -134,6 +132,5 @@ export class PostProcessing {
     this.composer?.dispose();
     this.composer = null;
     this.aberration = null;
-    this._aberrationPass = null;
   }
 }

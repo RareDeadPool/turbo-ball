@@ -29,7 +29,7 @@ export class Renderer {
     this.instance.setClearColor(config.clearColor, 1);
 
     this.instance.shadowMap.enabled = quality.shadowsEnabled;
-    this.instance.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.instance.shadowMap.type = THREE.PCFShadowMap;
 
     this.instance.domElement.className = 'turboball-canvas';
     this.container.appendChild(this.instance.domElement);
