@@ -2,20 +2,40 @@ import { ACCENT_PRESETS } from '../utils/SaveManager.js';
 import { getCarMeta } from '../graphics/cars/CarRegistry.js';
 
 const ICONS = {
+  logo: '<svg class="tb-emblem" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 8H16L24 18L16 28H4L12 18L4 8Z" fill="currentColor"/><path d="M18 8H25L33 18L25 28H18L26 18L18 8Z" fill="#F8FAFC"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z"/></svg>',
+  car: '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>',
+  paint: '<svg viewBox="0 0 24 24"><path d="M18 4V3c0-.55-.45-1-1-1H5c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V6h1v4H9v11c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-9h8V4h-3z"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2z"/></svg>',
+  badge: '<svg viewBox="0 0 24 24"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z"/></svg>',
+  pad: '<svg viewBox="0 0 24 24"><path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4-3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>',
   volOn: '<svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
   volOff: '<svg viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
-  pad: '<svg viewBox="0 0 24 24"><path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4-3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>',
+  tune: '<svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>',
+  dblArrow: '<svg viewBox="0 0 24 24"><path d="M6.41 6L5 7.41 9.58 12 5 16.59 6.41 18l6-6z"/><path d="M13 6l-1.41 1.41L16.17 12l-4.58 4.59L13 18l6-6z"/></svg>',
 };
 
 const fmtDur = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+const DIFF_ORDER = ['rookie', 'pro', 'allstar'];
+const DUR_ORDER = [120, 180, 300];
+const MODE_META = {
+  '1v1': { eyebrow: 'HEAD TO HEAD', title: '1V1 DUEL', img: '/assets/ui/mode_1v1.png' },
+  '2v2': { eyebrow: 'TEAM ARENA', title: '2V2 DOUBLES', img: '/assets/ui/mode_2v2.png' },
+  freeplay: { eyebrow: 'OPEN PITCH', title: 'FREEPLAY', img: '/assets/ui/mode_freeplay.png' },
+  online: { eyebrow: 'MULTIPLAYER HUB', title: 'ONLINE / PARTY', img: '/assets/ui/mode_arsenal.png' },
+};
 
 /**
- * VALORANT × ROCKET LEAGUE Tactical Esports Client UI:
- * - Wide-open center viewport framing the live 3D car on the ice arena
- * - Left editorial vertical navigation rail (no box borders, upright condensed typography)
- * - Right sharp editorial mode cards + double-framed #FF4655 PLAY MATCH button with slide-wipe hover
- * - Preserves every existing callback, draft state, Mode Select configurator, drawer, Pause, and Summary
+ * Smoked-Glass Broadcast Menu System faithful to turboball_main_menu.html:
+ * - Floating top broadcast bar (logo emblem, 5-tab smoked-glass strip, driver badge & icon buttons)
+ * - Wide-open live 3D glacial stadium & active vehicle center showcase
+ * - Bottom-left automotive chassis plaque with CUSTOMIZE → trigger
+ * - Bottom-right chamfered 420px Match Command Deck (4-tab mode switcher, showcase window,
+ *   interactive inline chips for Bots / Time / Team, and chamfered #FF5A00 PLAY MATCH button)
+ * - Full-screen Mode Select configurator, Settings/Career/Controls drawer, Pause & Summary
  */
 export class MenuSystem {
   constructor(rootEl, saveManager, callbacks = {}) {
@@ -40,12 +60,13 @@ export class MenuSystem {
 
     const s = saveManager.settings;
     this.draft = {
-      mode: s.lastMode ?? '2v2',
+      mode: s.lastMode ?? '1v1',
       difficulty: s.lastDifficulty ?? 'pro',
       durationSeconds: s.lastDuration ?? 180,
       team: s.preferredTeam ?? 'blue',
       accentId: s.accentId ?? 'ice-cyan',
     };
+    this._deckTab = this.draft.mode;
 
     this._buildMainMenu();
     this._buildModeSelect();
@@ -61,166 +82,149 @@ export class MenuSystem {
     this.menuEl = document.createElement('div');
     this.menuEl.className = 'tb-overlay tb-menu-overlay';
     this.menuEl.innerHTML = `
-      <div class="vl-scrim-left"></div>
-      <div class="vl-scrim-right"></div>
-      <div class="vl-scrim-bottom"></div>
+      <div class="tb-vignette-top"></div>
+      <div class="tb-vignette-bl"></div>
+      <div class="tb-vignette-bottom"></div>
 
-      <!-- TOP MINIMAL CLIENT HEADER (52px) -->
-      <header class="vl-header">
-        <div class="vl-brand">
-          <span class="vl-pip" aria-hidden="true"></span>
-          <span class="vl-logo">TURBOBALL</span>
+      <!-- 1. FLOATING TOP BROADCAST BAR -->
+      <header class="tb-topbar">
+        <div class="tb-brand">
+          ${ICONS.logo}
+          <span class="tb-wordmark">TURBOBALL</span>
         </div>
 
-        <div class="vl-header-right">
-          <div class="vl-player-readout" id="st-hdr-readout">
+        <nav class="tb-navstrip smoked-glass carbon-micro" aria-label="Primary Broadcast Navigation">
+          <button type="button" class="tb-navtab is-active" data-nav-tab="play" id="tb-nav-play">
+            <span class="tb-nav-ico">${ICONS.play}</span>
+            <span>PLAY</span>
+            <span class="tb-nav-ind"></span>
+          </button>
+          <button type="button" class="tb-navtab" data-nav-tab="arsenal" id="st-dock-arsenal">
+            <span class="tb-nav-ico">${ICONS.bolt}</span>
+            <span>ARSENAL</span>
+            <sup class="tb-nav-sup">08</sup>
+            <span class="tb-nav-ind"></span>
+          </button>
+          <button type="button" class="tb-navtab" data-nav-tab="garage" id="st-dock-garage">
+            <span class="tb-nav-ico">${ICONS.car}</span>
+            <span>GARAGE</span>
+            <span class="tb-nav-ind"></span>
+          </button>
+          <button type="button" class="tb-navtab" data-nav-tab="spray" id="st-dock-spray">
+            <span class="tb-nav-ico">${ICONS.paint}</span>
+            <span>SPRAY STUDIO</span>
+            <span class="tb-nav-ind"></span>
+          </button>
+          <button type="button" class="tb-navtab" data-nav-tab="career" id="st-dock-board">
+            <span class="tb-nav-ico">${ICONS.trophy}</span>
+            <span>CAREER</span>
+            <span class="tb-nav-ind"></span>
+          </button>
+        </nav>
+
+        <div class="tb-top-right">
+          <div class="tb-driver-plate smoked-glass carbon-micro">
+            <span class="tb-driver-ico">${ICONS.badge}</span>
             <strong id="st-player-name">${this.save.settings.playerName || 'ADITYA'}</strong>
-            <span class="vl-slash">//</span>
-            <span class="vl-meta" id="st-hdr-lvl">LVL 1</span>
-            <span class="vl-dot">•</span>
-            <span class="vl-meta" id="st-hdr-wins">0 WINS</span>
+            <span class="tb-vsep"></span>
+            <span class="tb-driver-meta" id="st-hdr-meta">LVL 01 / 0 WINS</span>
           </div>
-          <div class="vl-hdr-actions">
-            <button type="button" class="vl-icon-btn" id="st-btn-mute" title="Toggle Audio">${ICONS.volOn}</button>
-            <button type="button" class="vl-icon-btn" id="st-qa-controls" title="Controls">${ICONS.pad}</button>
-            <button type="button" class="vl-icon-btn" id="st-btn-settings" title="Settings">${ICONS.gear}</button>
+
+          <div class="tb-util-btns">
+            <button type="button" class="tb-icon-btn smoked-glass" id="st-qa-controls" title="Controls">${ICONS.pad}</button>
+            <button type="button" class="tb-icon-btn smoked-glass" id="st-btn-mute" title="Audio">${ICONS.volOn}</button>
+            <button type="button" class="tb-icon-btn smoked-glass" id="st-btn-settings" title="Settings">${ICONS.gear}</button>
           </div>
         </div>
       </header>
 
-      <!-- MAIN OPEN-CENTER LOBBY -->
-      <main class="vl-main">
-        <!-- LEFT EDITORIAL NAVIGATION STACK (VALORANT LOBBY STYLE) -->
-        <nav class="vl-left-rail" aria-label="Primary Navigation">
-          <button type="button" class="vl-nav-item is-primary" id="vl-nav-play">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">PLAY</span>
-          </button>
-          <button type="button" class="vl-nav-item" id="st-dock-arsenal">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">ARSENAL<sup class="vl-sup">08</sup></span>
-          </button>
-          <button type="button" class="vl-nav-item" id="st-dock-garage">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">GARAGE</span>
-          </button>
-          <button type="button" class="vl-nav-item" id="st-dock-spray">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">SPRAY STUDIO</span>
-          </button>
-          <button type="button" class="vl-nav-item" id="st-dock-board">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">CAREER</span>
-          </button>
-          <div class="vl-rail-gap" aria-hidden="true"></div>
-          <button type="button" class="vl-nav-item is-muted" id="st-dock-modes">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">BOT SETUP</span>
-          </button>
-          <button type="button" class="vl-nav-item is-muted" id="vl-nav-settings">
-            <span class="vl-nav-bar" aria-hidden="true"></span>
-            <span class="vl-nav-text">SETTINGS</span>
-          </button>
-        </nav>
+      <!-- 2. BOTTOM HUD: CHASSIS PLAQUE (LEFT) + MATCH COMMAND DECK (RIGHT) -->
+      <div class="tb-bottom-wrap">
+        <div class="tb-bottom-row">
+          <!-- Bottom-Left Automotive Chassis Plaque -->
+          <section class="tb-chassis-plaque" aria-label="Active Chassis">
+            <div class="tb-chassis-kicker">
+              <span class="tb-kicker-bar"></span>
+              <span>ACTIVE CHASSIS // CUSTOM BUILD</span>
+            </div>
+            <h1 class="tb-chassis-title" id="st-car-name">TERMINATOR</h1>
+            <div class="tb-chassis-meta-row">
+              <span id="st-car-class">CLASS: ARMORED MUSCLE</span>
+              <span class="tb-vsep"></span>
+              <span>TURBO RIG</span>
+              <span class="tb-vsep"></span>
+              <button type="button" class="tb-customize-btn" id="tb-btn-customize">
+                <span>CUSTOMIZE</span>
+                ${ICONS.arrow}
+              </button>
+            </div>
+          </section>
 
-        <!-- BOTTOM-LEFT EQUIPPED CHASSIS PLATE -->
-        <div class="vl-chassis-plate">
-          <div class="vl-kicker">ACTIVE CHASSIS</div>
-          <h1 class="vl-chassis-name" id="st-car-name">TERMINATOR</h1>
-          <div class="vl-chassis-rule"></div>
-          <div class="vl-chassis-sub" id="st-car-class">ARMORED MUSCLE • CUSTOM BUILD</div>
+          <!-- Bottom-Right Unified Match Command Deck (~420px chamfered console) -->
+          <section class="tb-cmd-deck smoked-glass carbon-micro chamfer-tr" aria-label="Match Command Deck">
+            <div class="tb-mode-tabs" role="tablist">
+              <button type="button" class="tb-mode-tab is-active" data-deck-mode="1v1">1V1 DUEL</button>
+              <button type="button" class="tb-mode-tab" data-deck-mode="2v2">2V2</button>
+              <button type="button" class="tb-mode-tab" data-deck-mode="freeplay">FREEPLAY</button>
+              <button type="button" class="tb-mode-tab" data-deck-mode="online">
+                <i class="tb-online-dot"></i>
+                <span>ONLINE</span>
+              </button>
+            </div>
+
+            <div class="tb-deck-preview">
+              <img id="deck-mode-img" src="/assets/ui/mode_1v1.png" alt="Match Mode Preview" />
+              <div class="tb-vignette-diag"></div>
+
+              <div class="tb-deck-overlay">
+                <div class="tb-deck-head">
+                  <div>
+                    <span class="tb-deck-eyebrow" id="deck-mode-eyebrow">HEAD TO HEAD</span>
+                    <h2 class="tb-deck-title" id="deck-mode-title">1V1 DUEL</h2>
+                  </div>
+                  <button type="button" class="tb-tune-btn" id="st-dock-modes" title="Configure Match &amp; Bot Rules">${ICONS.tune}</button>
+                </div>
+
+                <div class="tb-deck-chips" id="deck-mode-chips">
+                  <button type="button" class="tb-chip" id="tb-chip-bots">PRO BOTS</button>
+                  <button type="button" class="tb-chip is-ice" id="tb-chip-timer">3:00</button>
+                  <button type="button" class="tb-chip is-team" id="tb-chip-team">BLUE TEAM</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tb-deck-foot">
+              <button type="button" class="tb-play-cta chamfer-cta cta-sheen" id="st-play-btn">
+                <span id="tb-play-label">PLAY MATCH</span>
+                ${ICONS.dblArrow}
+              </button>
+            </div>
+          </section>
         </div>
 
-        <!-- RIGHT EDITORIAL MODE SELECTOR & DOUBLE-FRAMED PLAY CTA -->
-        <aside class="vl-right-panel" aria-label="Game Modes">
-          <div class="vl-panel-head">
-            <span>SELECT QUEUE</span>
-            <span class="vl-panel-line"></span>
-          </div>
-
-          <div class="vl-mode-list">
-            <button type="button" class="vl-mode-card" data-menu-mode="2v2">
-              <img class="vl-mode-bg" src="/assets/ui/mode_2v2.png" alt="2v2 Doubles" />
-              <div class="vl-mode-grad"></div>
-              <div class="vl-mode-copy">
-                <h2>2V2 DOUBLES</h2>
-                <span id="st-2v2-sub">PRO BOTS • 3:00</span>
-              </div>
-            </button>
-
-            <button type="button" class="vl-mode-card" data-menu-mode="1v1">
-              <img class="vl-mode-bg" src="/assets/ui/mode_1v1.png" alt="1v1 Duel" />
-              <div class="vl-mode-grad"></div>
-              <div class="vl-mode-copy">
-                <h3>1V1 DUEL</h3>
-                <span>HEAD TO HEAD • 3:00</span>
-              </div>
-            </button>
-
-            <button type="button" class="vl-mode-card" data-menu-mode="freeplay">
-              <img class="vl-mode-bg" src="/assets/ui/mode_freeplay.png" alt="Freeplay" />
-              <div class="vl-mode-grad"></div>
-              <div class="vl-mode-copy">
-                <h3>FREEPLAY</h3>
-                <span>OPEN PITCH • INFINITE BOOST</span>
-              </div>
-            </button>
-
-            <button type="button" class="vl-mode-card is-online" id="st-mp-btn">
-              <div class="vl-mode-grad"></div>
-              <div class="vl-mode-copy">
-                <h3>ONLINE / PARTY</h3>
-                <span>MATCHMAKING &amp; FRIEND LOBBIES</span>
-              </div>
-              <span class="vl-online-tag" aria-hidden="true">LIVE</span>
-            </button>
-          </div>
-
-          <!-- SIGNATURE DOUBLE-FRAMED VALORANT PLAY BUTTON -->
-          <div class="vl-cta-frame">
-            <button type="button" class="vl-play-btn" id="st-play-btn">
-              <span>PLAY MATCH</span>
-            </button>
-          </div>
-        </aside>
-      </main>
-
-      <!-- CONSOLE PROMPT FOOTER STRIP (36px) -->
-      <footer class="vl-footer-strip" aria-label="Shortcuts">
-        <span><kbd>ENTER</kbd> LAUNCH MATCH</span>
-        <span class="vl-f-dot">•</span>
-        <span><kbd>TAB</kbd> SCOREBOARD</span>
-        <span class="vl-f-dot">•</span>
-        <span><kbd>V</kbd> BALL CAM</span>
-        <span class="vl-f-dot">•</span>
-        <span><kbd>ESC</kbd> MENU</span>
-      </footer>
+        <!-- 3. MINIMAL BOTTOM-CENTER KEYBIND STRIP -->
+        <footer class="tb-keystrip" aria-label="Shortcuts">
+          <span><kbd>ENTER</kbd> Play</span>
+          <span class="tb-kdot">•</span>
+          <span><kbd>G</kbd> Garage</span>
+          <span class="tb-kdot">•</span>
+          <span><kbd>TAB</kbd> Scoreboard</span>
+          <span class="tb-kdot">•</span>
+          <span><kbd>ESC</kbd> Menu</span>
+        </footer>
+      </div>
     `;
 
-    // Mode cards click -> select (double click launches!)
-    for (const tile of this.menuEl.querySelectorAll('[data-menu-mode]')) {
-      tile.addEventListener('click', () => {
-        const mode = tile.dataset.menuMode;
-        if (this.draft.mode === mode) {
-          this._launchDraft();
-          return;
-        }
-        this.draft.mode = mode;
-        this.save.updateSettings({ lastMode: mode });
-        this._syncModeSelection();
-      });
-    }
-
-    this.menuEl.querySelector('#vl-nav-play').addEventListener('click', () => this._launchDraft());
-    this.menuEl.querySelector('#st-play-btn').addEventListener('click', () => this._launchDraft());
-    this.menuEl.querySelector('#st-mp-btn').addEventListener('click', () => this.cb.onOpenMultiplayer('online'));
+    // Top broadcast tabs
+    this.menuEl.querySelector('#tb-nav-play').addEventListener('click', () => this._launchDraft());
     this.menuEl.querySelector('#st-dock-arsenal').addEventListener('click', () => this.cb.onOpenGarage('chassis'));
     this.menuEl.querySelector('#st-dock-garage').addEventListener('click', () => this.cb.onOpenGarage('paint'));
     this.menuEl.querySelector('#st-dock-spray').addEventListener('click', () => this.cb.onOpenGarage('spray'));
-    this.menuEl.querySelector('#st-dock-modes').addEventListener('click', () => this.openModeSelect(true));
     this.menuEl.querySelector('#st-dock-board').addEventListener('click', () => this.showPanel('career'));
-    this.menuEl.querySelector('#vl-nav-settings').addEventListener('click', () => this.showPanel('settings'));
+    this.menuEl.querySelector('#tb-btn-customize').addEventListener('click', () => this.cb.onOpenGarage('paint'));
 
+    // Utility buttons
+    this.menuEl.querySelector('#st-qa-controls').addEventListener('click', () => this.showPanel('controls'));
     this.menuEl.querySelector('#st-btn-mute').addEventListener('click', () => {
       const muted = !this.save.settings.muted;
       this.save.updateSettings({ muted });
@@ -228,16 +232,77 @@ export class MenuSystem {
       this.syncSettingsUI();
     });
     this.menuEl.querySelector('#st-btn-settings').addEventListener('click', () => this.showPanel('settings'));
-    this.menuEl.querySelector('#st-qa-controls').addEventListener('click', () => this.showPanel('controls'));
+
+    // Command Deck mode tabs
+    for (const tab of this.menuEl.querySelectorAll('[data-deck-mode]')) {
+      tab.addEventListener('click', () => {
+        const key = tab.dataset.deckMode;
+        if (key === 'online' && this._deckTab === 'online') {
+          this.cb.onOpenMultiplayer('online');
+          return;
+        }
+        this._deckTab = key;
+        if (key !== 'online') {
+          this.draft.mode = key;
+          this.save.updateSettings({ lastMode: key });
+        }
+        this._syncModeSelection();
+      });
+    }
+
+    // Inline setting chips cycle live!
+    this.menuEl.querySelector('#tb-chip-bots').addEventListener('click', () => {
+      if (this._deckTab === 'freeplay') return;
+      if (this._deckTab === 'online') {
+        this.cb.onOpenMultiplayer('online');
+        return;
+      }
+      const next = DIFF_ORDER[(DIFF_ORDER.indexOf(this.draft.difficulty) + 1) % DIFF_ORDER.length];
+      this.draft.difficulty = next;
+      this.save.updateSettings({ lastDifficulty: next });
+      this._syncModeSelection();
+    });
+    this.menuEl.querySelector('#tb-chip-timer').addEventListener('click', () => {
+      if (this._deckTab === 'freeplay') return;
+      if (this._deckTab === 'online') {
+        this.cb.onOpenMultiplayer('party');
+        return;
+      }
+      const next = DUR_ORDER[(DUR_ORDER.indexOf(this.draft.durationSeconds) + 1) % DUR_ORDER.length];
+      this.draft.durationSeconds = next;
+      this.save.updateSettings({ lastDuration: next });
+      this._syncModeSelection();
+    });
+    this.menuEl.querySelector('#tb-chip-team').addEventListener('click', () => {
+      if (this._deckTab === 'freeplay') return;
+      if (this._deckTab === 'online') {
+        this.cb.onOpenMultiplayer('party');
+        return;
+      }
+      const next = this.draft.team === 'blue' ? 'orange' : 'blue';
+      this.draft.team = next;
+      this.save.updateSettings({ preferredTeam: next });
+      this.cb.onTeamChange(next);
+      this._syncModeSelection();
+    });
+
+    this.menuEl.querySelector('#st-dock-modes').addEventListener('click', () => this.openModeSelect(true));
+    this.menuEl.querySelector('#st-play-btn').addEventListener('click', () => {
+      if (this._deckTab === 'online') {
+        this.cb.onOpenMultiplayer('online');
+      } else {
+        this._launchDraft();
+      }
+    });
 
     this.root.appendChild(this.menuEl);
   }
 
   _buildModeSelect() {
     this.modeSelEl = document.createElement('div');
-    this.modeSelEl.className = 'vl-modesel';
+    this.modeSelEl.className = 'tb-modesel';
     this.modeSelEl.innerHTML = `
-      <header class="vl-modesel-nav">
+      <header class="tb-modesel-nav">
         <button type="button" class="is-active" data-ms-nav="home">HOME</button>
         <button type="button" data-ms-nav="online">MULTIPLAYER</button>
         <button type="button" data-ms-nav="arsenal">ARSENAL</button>
@@ -246,72 +311,71 @@ export class MenuSystem {
         <button type="button" data-ms-nav="settings">SETTINGS</button>
       </header>
 
-      <main class="vl-ms-panels">
-        <button type="button" class="vl-ms-panel" data-ms-panel="1v1">
+      <main class="tb-ms-panels">
+        <button type="button" class="tb-ms-panel" data-ms-panel="1v1">
           <img src="/assets/ui/mode_1v1.png" alt="1v1 Duel" />
-          <div class="vl-ms-panel-grad"></div>
-          <div class="vl-ms-footer">
+          <div class="tb-ms-grad"></div>
+          <div class="tb-ms-footer">
             <h3>1V1 DUEL</h3>
             <p id="st-ms-1v1-sub">HEAD TO HEAD • PRO AI</p>
           </div>
         </button>
 
-        <button type="button" class="vl-ms-panel" data-ms-panel="2v2">
+        <button type="button" class="tb-ms-panel" data-ms-panel="2v2">
           <img src="/assets/ui/mode_2v2.png" alt="2v2 Doubles" />
-          <div class="vl-ms-panel-grad"></div>
-          <div class="vl-ms-footer">
+          <div class="tb-ms-grad"></div>
+          <div class="tb-ms-footer">
             <h3>2V2 DOUBLES</h3>
             <p>TEAM AERIAL CLASH</p>
           </div>
         </button>
 
-        <button type="button" class="vl-ms-panel" data-ms-panel="freeplay">
+        <button type="button" class="tb-ms-panel" data-ms-panel="freeplay">
           <img src="/assets/ui/mode_freeplay.png" alt="Freeplay" />
-          <div class="vl-ms-panel-grad"></div>
-          <div class="vl-ms-footer">
+          <div class="tb-ms-grad"></div>
+          <div class="tb-ms-footer">
             <h3>FREEPLAY</h3>
             <p>SOLO DRIFT &amp; DRILLS</p>
           </div>
         </button>
 
-        <button type="button" class="vl-ms-panel" data-ms-panel="arsenal">
+        <button type="button" class="tb-ms-panel" data-ms-panel="arsenal">
           <img src="/assets/ui/mode_arsenal.png" alt="Arsenal &amp; Garage" />
-          <div class="vl-ms-panel-grad"></div>
-          <div class="vl-ms-footer">
+          <div class="tb-ms-grad"></div>
+          <div class="tb-ms-footer">
             <h3>ARSENAL &amp; GARAGE</h3>
             <p>8 CUSTOM CHASSIS</p>
           </div>
         </button>
       </main>
 
-      <footer class="vl-ms-config">
-        <div class="vl-cfg-groups">
-          <div class="vl-cfg-group" id="st-ms-diff-grp">
-            <span class="vl-cfg-label">BOTS</span>
-            <button type="button" class="vl-chip" data-ms-diff="rookie">ROOKIE</button>
-            <button type="button" class="vl-chip" data-ms-diff="pro">PRO</button>
-            <button type="button" class="vl-chip" data-ms-diff="allstar">ALL-STAR</button>
+      <footer class="tb-ms-config smoked-glass carbon-micro">
+        <div class="tb-cfg-groups">
+          <div class="tb-cfg-group" id="st-ms-diff-grp">
+            <span class="tb-cfg-label">BOTS</span>
+            <button type="button" class="tb-cfg-chip" data-ms-diff="rookie">ROOKIE</button>
+            <button type="button" class="tb-cfg-chip" data-ms-diff="pro">PRO</button>
+            <button type="button" class="tb-cfg-chip" data-ms-diff="allstar">ALL-STAR</button>
           </div>
 
-          <div class="vl-cfg-group" id="st-ms-dur-grp">
-            <span class="vl-cfg-label">TIME</span>
-            <button type="button" class="vl-chip" data-ms-dur="120">2:00</button>
-            <button type="button" class="vl-chip" data-ms-dur="180">3:00</button>
-            <button type="button" class="vl-chip" data-ms-dur="300">5:00</button>
+          <div class="tb-cfg-group" id="st-ms-dur-grp">
+            <span class="tb-cfg-label">TIME</span>
+            <button type="button" class="tb-cfg-chip" data-ms-dur="120">2:00</button>
+            <button type="button" class="tb-cfg-chip" data-ms-dur="180">3:00</button>
+            <button type="button" class="tb-cfg-chip" data-ms-dur="300">5:00</button>
           </div>
 
-          <div class="vl-cfg-group">
-            <span class="vl-cfg-label">TEAM</span>
-            <button type="button" class="vl-chip is-blue" data-ms-team="blue">BLUE</button>
-            <button type="button" class="vl-chip is-orange" data-ms-team="orange">ORANGE</button>
+          <div class="tb-cfg-group">
+            <span class="tb-cfg-label">TEAM</span>
+            <button type="button" class="tb-cfg-chip is-blue" data-ms-team="blue">BLUE</button>
+            <button type="button" class="tb-cfg-chip is-orange" data-ms-team="orange">ORANGE</button>
           </div>
         </div>
 
-        <div class="vl-cta-frame is-compact">
-          <button type="button" class="vl-play-btn" id="st-ms-launch">
-            <span>LAUNCH MATCH</span>
-          </button>
-        </div>
+        <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-ms" id="st-ms-launch">
+          <span>LAUNCH MATCH</span>
+          ${ICONS.dblArrow}
+        </button>
       </footer>
     `;
 
@@ -336,6 +400,7 @@ export class MenuSystem {
           return;
         }
         this.draft.mode = id;
+        this._deckTab = id;
         this.save.updateSettings({ lastMode: id });
         this._syncModeSelection();
       });
@@ -373,12 +438,12 @@ export class MenuSystem {
 
   _buildModalDrawer() {
     this.modalEl = document.createElement('div');
-    this.modalEl.className = 'vl-modal-backdrop';
+    this.modalEl.className = 'tb-modal-backdrop';
     this.modalEl.innerHTML = `
-      <div class="vl-drawer-card">
-        <div class="vl-drawer-head">
+      <div class="tb-drawer-card smoked-glass carbon-micro chamfer-tr">
+        <div class="tb-drawer-head">
           <h3 id="st-modal-title">SETTINGS</h3>
-          <button type="button" class="vl-icon-btn" id="st-modal-close" title="Close">✕</button>
+          <button type="button" class="tb-icon-btn" id="st-modal-close" title="Close">✕</button>
         </div>
 
         <div data-modal-pane="settings">
@@ -497,13 +562,11 @@ export class MenuSystem {
     this.pauseEl = document.createElement('div');
     this.pauseEl.className = 'tb-overlay tb-pause-overlay';
     this.pauseEl.innerHTML = `
-      <div class="tb-modal-card">
+      <div class="tb-modal-card smoked-glass carbon-micro chamfer-tr">
         <div class="tb-kicker">MATCH PAUSED</div>
         <h2 class="tb-heading">PAUSED</h2>
         <div class="tb-btn-stack">
-          <div class="vl-cta-frame is-compact">
-            <button type="button" class="vl-play-btn" id="tb-p-resume"><span>RESUME</span></button>
-          </div>
+          <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm" id="tb-p-resume"><span>RESUME</span></button>
           <button type="button" class="tb-sec" id="tb-p-restart">RESTART MATCH</button>
           <button type="button" class="tb-sec" id="tb-p-qual">QUALITY: HIGH</button>
           <button type="button" class="tb-sec" id="tb-p-mute">AUDIO: ON</button>
@@ -542,7 +605,7 @@ export class MenuSystem {
     this.endEl = document.createElement('div');
     this.endEl.className = 'tb-overlay tb-end-overlay';
     this.endEl.innerHTML = `
-      <div class="tb-summary-card">
+      <div class="tb-summary-card smoked-glass carbon-micro chamfer-tr">
         <div class="tb-kicker" id="tb-end-kicker">MATCH COMPLETE</div>
         <h2 class="tb-heading" id="tb-end-title">VICTORY</h2>
         <div class="tb-end-scores">
@@ -558,12 +621,8 @@ export class MenuSystem {
           <tbody id="tb-end-rows"></tbody>
         </table>
         <div class="tb-end-btns">
-          <div class="vl-cta-frame is-compact">
-            <button type="button" class="vl-play-btn" id="tb-end-rematch"><span>REMATCH</span></button>
-          </div>
-          <div class="vl-cta-frame is-secondary is-compact">
-            <button type="button" class="tb-sec" id="tb-end-menu">MAIN MENU</button>
-          </div>
+          <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm" id="tb-end-rematch"><span>REMATCH</span></button>
+          <button type="button" class="tb-sec" id="tb-end-menu">MAIN MENU</button>
         </div>
       </div>
     `;
@@ -608,15 +667,14 @@ export class MenuSystem {
     const nameEl = this.menuEl.querySelector('#st-car-name');
     const clsEl = this.menuEl.querySelector('#st-car-class');
     if (nameEl) nameEl.textContent = meta.name;
-    if (clsEl) clsEl.textContent = `${meta.classLabel.toUpperCase()} • CUSTOM BUILD`;
+    if (clsEl) clsEl.textContent = `CLASS: ${meta.classLabel.toUpperCase()}`;
   }
 
   refreshCareerStats() {
     const c = this.save.career;
-    const winsEl = this.menuEl.querySelector('#st-hdr-wins');
-    const lvlEl = this.menuEl.querySelector('#st-hdr-lvl');
-    if (winsEl) winsEl.textContent = `${c.wins} ${c.wins === 1 ? 'WIN' : 'WINS'}`;
-    if (lvlEl) lvlEl.textContent = `LVL ${this.save.getCareerLevel()}`;
+    const metaEl = this.menuEl.querySelector('#st-hdr-meta');
+    const lvl = String(this.save.getCareerLevel()).padStart(2, '0');
+    if (metaEl) metaEl.textContent = `LVL ${lvl} / ${c.wins} ${c.wins === 1 ? 'WIN' : 'WINS'}`;
     this.refreshPlayerName();
 
     const grid = this.modalEl.querySelector('#tb-career-grid');
@@ -709,16 +767,50 @@ export class MenuSystem {
   }
 
   _syncModeSelection() {
-    const diffLabel = this.draft.difficulty === 'allstar' ? 'ALL-STAR' : this.draft.difficulty.toUpperCase();
+    const key = this._deckTab || this.draft.mode;
+    const meta = MODE_META[key] ?? MODE_META['1v1'];
+    const diffLabel = this.draft.difficulty === 'allstar' ? 'ALL-STAR BOTS' : `${this.draft.difficulty.toUpperCase()} BOTS`;
     const durLabel = fmtDur(this.draft.durationSeconds);
-    const sub2 = this.menuEl.querySelector('#st-2v2-sub');
-    if (sub2) sub2.textContent = `${diffLabel} BOTS • ${durLabel}`;
-    const sub1 = this.modeSelEl.querySelector('#st-ms-1v1-sub');
-    if (sub1) sub1.textContent = `HEAD TO HEAD • ${diffLabel} AI`;
 
-    for (const t of this.menuEl.querySelectorAll('[data-menu-mode]')) {
-      t.classList.toggle('is-selected', t.dataset.menuMode === this.draft.mode);
+    const img = this.menuEl.querySelector('#deck-mode-img');
+    const eye = this.menuEl.querySelector('#deck-mode-eyebrow');
+    const title = this.menuEl.querySelector('#deck-mode-title');
+    const cBots = this.menuEl.querySelector('#tb-chip-bots');
+    const cTime = this.menuEl.querySelector('#tb-chip-timer');
+    const cTeam = this.menuEl.querySelector('#tb-chip-team');
+    const playLbl = this.menuEl.querySelector('#tb-play-label');
+
+    if (img) img.src = meta.img;
+    if (eye) eye.textContent = meta.eyebrow;
+    if (title) title.textContent = meta.title;
+    if (playLbl) playLbl.textContent = key === 'online' ? 'OPEN MULTIPLAYER' : 'PLAY MATCH';
+
+    if (cBots && cTime && cTeam) {
+      if (key === 'freeplay') {
+        cBots.textContent = 'UNLIMITED BOOST';
+        cTime.textContent = 'NO TIMER';
+        cTeam.textContent = 'SOLO';
+        cTeam.classList.remove('is-orange');
+      } else if (key === 'online') {
+        cBots.textContent = 'RANDOM QUEUE';
+        cTime.textContent = 'FRIEND PARTY';
+        cTeam.textContent = '1V1 / 2V2';
+        cTeam.classList.remove('is-orange');
+      } else {
+        cBots.textContent = diffLabel;
+        cTime.textContent = durLabel;
+        cTeam.textContent = this.draft.team === 'orange' ? 'ORANGE TEAM' : 'BLUE TEAM';
+        cTeam.classList.toggle('is-orange', this.draft.team === 'orange');
+      }
     }
+
+    for (const t of this.menuEl.querySelectorAll('[data-deck-mode]')) {
+      t.classList.toggle('is-active', t.dataset.deckMode === key);
+    }
+
+    const sub1 = this.modeSelEl.querySelector('#st-ms-1v1-sub');
+    if (sub1) sub1.textContent = `HEAD TO HEAD • ${diffLabel}`;
+
     for (const p of this.modeSelEl.querySelectorAll('[data-ms-panel]')) {
       p.classList.toggle('is-active', p.dataset.msPanel === this.draft.mode);
     }

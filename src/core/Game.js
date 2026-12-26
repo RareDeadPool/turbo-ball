@@ -1325,6 +1325,8 @@ export class Game {
     if (this.fsm.state === GAME_STATES.MAIN_MENU) {
       if (this.input.wasActionJustPressed('quickPlay')) {
         this.launchMatch(this.hud.menus.draft);
+      } else if (this.input.wasActionJustPressed('freeplayGoal')) {
+        this.openGarage('paint');
       }
     } else {
       if (this.input.wasActionJustPressed('pause')) this.togglePause();
