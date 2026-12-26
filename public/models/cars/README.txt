@@ -6,9 +6,9 @@ Missing files automatically fall back to TurboBall's built-in procedural models.
 
 Slot filenames:
   1. terminator.glb   — TERMINATOR  (Installed: Dominus / Armored Muscle Fastback)
-  2. scorpion.glb     — APEX-X      (Installed: Fortnite Scorpion / Cyber Muscle)
+  2. scorpion.glb     — RONIN       (Installed: Fortnite Scorpion / Cyber Muscle)
   3. apex_x.glb       — SCORPION    (Installed: Octane / Stunt Buggy)
-  4. ronin.glb        — RONIN       (Installed: Rocket Bunny MX-5 NA / JDM Coupe)
+  4. ronin.glb        — SPEEDSTAR   (Installed: Rocket Bunny MX-5 NA / JDM Coupe)
   5. tasman.glb       — TASMAN      (Installed: Kia Tasman 2025 pickup, clearcoat PBR & twin turbines)
   6. goliath.glb      — GOLIATH     (Installed: heavy rig truck.glb, 4,721 meshes merged to 5 draw calls)
   7. vulcan.glb       — VULCAN      (Installed: Vulcan shell upgraded w/ PBR carbon, custom wheels & turbines)

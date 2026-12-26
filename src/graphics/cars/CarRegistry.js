@@ -29,7 +29,7 @@ export const ARSENAL_CARS = Object.freeze([
   }),
   Object.freeze({
     id: 'scorpion',
-    name: 'APEX-X',
+    name: 'RONIN',
     codename: 'SC-88',
     classLabel: 'Cyber Muscle',
     tagline: 'Razor-edged armored interceptor tuned for aggressive kickoff pressure.',
@@ -52,7 +52,7 @@ export const ARSENAL_CARS = Object.freeze([
   }),
   Object.freeze({
     id: 'ronin',
-    name: 'RONIN',
+    name: 'SPEEDSTAR',
     codename: 'RB-16',
     classLabel: 'JDM Street Coupe',
     tagline: 'Widebody drift coupe built for razor-tight powerslides and flicks.',
