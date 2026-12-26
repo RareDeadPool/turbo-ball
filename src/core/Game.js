@@ -43,6 +43,10 @@ import { autoRigGLBCar } from '../graphics/cars/CarAutoRigger.js';
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
 // ALL 8/8 Arsenal slots run real .glb 3D models!
 const BOT_CAR_POOL = ['tasman', 'goliath', 'vulcan', 'aftershock', 'scorpion', 'apex_x', 'ronin', 'terminator'];
+const TEAM_2V2_COLORS = Object.freeze({
+  blue: Object.freeze({ primary: '#0d6eff', accent: '#00e5ff', caliper: '#00e5ff', boostThemeId: 'cyber-cyan' }),
+  orange: Object.freeze({ primary: '#ff5a00', accent: '#ff9e2c', caliper: '#ff9e2c', boostThemeId: 'plasma-classic' }),
+});
 const BOT_LIVERIES = ['dual-stripes', 'gt-offset', 'cyber-hex', 'shards', 'lightning', 'checkered', 'hazard'];
 const BOT_FINISHES = ['satin', 'metallic', 'gloss', 'titanium', 'carbon'];
 const BOT_RIMS = ['5spoke', 'turbine', 'cyberblade', 'beadlock'];
@@ -349,14 +353,14 @@ export class Game {
   }
 
   /** Reusable vehicle factory used identically by Showcase, Freeplay (1), 1v1 (2), and 2v2 (4). */
-  async spawnCar({ id, name, team, isBot, accentColor, spawn, carId = null, loadout = null }) {
+  async spawnCar({ id, name, team, isBot, accentColor, spawn, carId = null, loadout = null, forceTeamColors = false }) {
     let resolvedCarId = carId;
     let resolvedLoadout = loadout;
     let resolvedAccent = accentColor;
 
     if (!isBot) {
       resolvedCarId = resolvedCarId ?? this.save.selectedCarId;
-      resolvedLoadout = resolvedLoadout ?? this.save.getCarLoadout(resolvedCarId);
+      resolvedLoadout = { ...(resolvedLoadout ?? this.save.getCarLoadout(resolvedCarId)) };
       resolvedAccent = resolvedLoadout.accentColor || accentColor;
     } else {
       const idx = this._botSpawnCounter++;
@@ -381,6 +385,20 @@ export class Game {
       resolvedAccent = resolvedLoadout.accentColor;
     }
 
+    // In 2v2, strictly enforce crisp Blue vs Orange team colors on ALL 4 cars regardless of custom paint!
+    const teamPalette = forceTeamColors ? (TEAM_2V2_COLORS[team] ?? TEAM_2V2_COLORS.blue) : null;
+    if (teamPalette) {
+      resolvedLoadout = {
+        ...resolvedLoadout,
+        primaryColor: teamPalette.primary,
+        accentColor: teamPalette.accent,
+        caliperColor: teamPalette.caliper,
+        boostThemeId: teamPalette.boostThemeId,
+        customBoostColor: '',
+      };
+      resolvedAccent = teamPalette.accent;
+    }
+
     let model;
     const customDropped = !isBot ? this.garage?.getCustomGLB?.() : null;
     if (!isBot && customDropped?.file && resolvedCarId === '__custom__') {
@@ -397,6 +415,12 @@ export class Game {
         { ...resolvedLoadout, anisotropy: this.quality.anisotropy },
         calOverride,
       );
+    }
+
+    if (teamPalette) {
+      model.setPrimaryColor?.(teamPalette.primary);
+      model.setAccentColor?.(teamPalette.accent);
+      model.setCaliperColor?.(teamPalette.caliper);
     }
 
     const car = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
@@ -546,7 +570,7 @@ export class Game {
     }
 
     for (const def of rosterDefs) {
-      const entry = await this.spawnCar({ ...def, spawn: defaultSpawn });
+      const entry = await this.spawnCar({ ...def, spawn: defaultSpawn, forceTeamColors: mode === '2v2' });
       if (!def.isBot) this.playerEntry = entry;
     }
 
