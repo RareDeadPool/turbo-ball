@@ -1,6 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
-import { enhanceGoliathGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
+import { enhanceGoliathGLB, enhanceRiotControlGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -61,14 +61,15 @@ export const ARSENAL_CARS = Object.freeze([
     builder: buildPhantom,
   }),
   Object.freeze({
-    id: 'ripper',
-    name: 'RIPPER',
-    codename: 'V8-66',
-    classLabel: 'Wasteland Muscle',
-    tagline: 'Exposed-engine brute packing heavy torque and brutal corner clears.',
-    glbUrl: '/models/cars/ripper.glb',
+    id: 'riot_control',
+    name: 'RIOT CONTROL',
+    codename: 'RC-99',
+    classLabel: 'Armored Enforcer',
+    tagline: 'Heavy vintage riot van refit with roof siren beacons & twin boosters.',
+    glbUrl: '/models/cars/riot_control.glb',
     calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
-    stats: { handling: 79, armor: 86, aero: 72, turbo: 96 },
+    enhancer: enhanceRiotControlGLB,
+    stats: { handling: 76, armor: 98, aero: 64, turbo: 91 },
     builder: buildHellfire,
   }),
   Object.freeze({
@@ -113,7 +114,9 @@ const LEGACY_ALIASES = Object.freeze({
   interceptor: 'scorpion',
   phantom: 'ronin',
   takumi: 'ronin',
-  hellfire: 'ripper',
+  hellfire: 'riot_control',
+  ripper: 'riot_control',
+  reaper: 'riot_control',
   juggernaut: 'goliath',
   marauder: 'goliath',
   valkyrie: 'vulcan',

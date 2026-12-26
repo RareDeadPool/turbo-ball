@@ -433,3 +433,73 @@ export function enhanceGoliathGLB(rig, config = {}) {
   };
   return rig;
 }
+
+/**
+ * Enhances `riot_control.glb` (armored vintage Zuk riot van) while keeping its baked PBR textures:
+ * - Boosts reflection response & emissives so headlights pop under selective bloom
+ * - Adds roof-mounted armored Riot Control dual blue/red LED siren lightbar
+ * - Mounts twin machined heat-blued LatheGeometry rear jet turbines synced to afterburners
+ * - Keeps full BVH + DecalGeometry & live Garage finish/tint support
+ */
+export function enhanceRiotControlGLB(rig, config = {}) {
+  const { bodyGroup, solidMeshes } = rig;
+  const mats = createCarMaterialPack({
+    anisotropy: config.anisotropy ?? 8,
+    rimColor: config.rimColor ?? '#c4ced8',
+    caliperColor: config.caliperColor ?? config.accentColor ?? '#00E5FF',
+    accentColor: config.accentColor ?? '#00E5FF',
+  });
+
+  for (const m of solidMeshes) {
+    if (m.material) {
+      if ('envMapIntensity' in m.material) m.material.envMapIntensity = 1.45;
+      if (m.material.emissive && m.material.emissiveIntensity < 1.5) {
+        m.material.emissiveIntensity = 1.65;
+      }
+      m.material.needsUpdate = true;
+    }
+    m.castShadow = true;
+    m.receiveShadow = true;
+    if (!m.isSkinnedMesh && m.geometry?.attributes?.position) {
+      try { m.geometry.computeBoundsTree?.(); } catch { /* noop */ }
+    }
+  }
+
+  // Roof-mounted Riot Control armored siren lightbar (Blue + Crimson LED pods)
+  const barGroup = new THREE.Group();
+  barGroup.name = 'riot-lightbar';
+  const topY = rig.boundingBox.max.y - 0.04;
+  const baseBar = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.07, 0.24),
+    mats.matteDark,
+  );
+  const redMat = new THREE.MeshStandardMaterial({
+    color: '#ff2244',
+    emissive: '#ff1838',
+    emissiveIntensity: 3.2,
+    roughness: 0.15,
+  });
+  const blueMat = new THREE.MeshStandardMaterial({
+    color: '#2288ff',
+    emissive: '#1078ff',
+    emissiveIntensity: 3.2,
+    roughness: 0.15,
+  });
+  const podGeo = new THREE.BoxGeometry(0.44, 0.12, 0.2);
+  const podL = new THREE.Mesh(podGeo, blueMat);
+  podL.position.set(-0.32, 0.07, 0);
+  const podR = new THREE.Mesh(podGeo, redMat);
+  podR.position.set(0.32, 0.07, 0);
+  barGroup.add(baseBar, podL, podR);
+  barGroup.position.set(0, topY, 0.52);
+
+  // Twin rear heavy-duty jet turbines
+  const turbineL = buildJetTurbine({ pos: [-0.46, -0.26, -2.18], radius: 0.19, length: 0.62, mats });
+  const turbineR = buildJetTurbine({ pos: [0.46, -0.26, -2.18], radius: 0.19, length: 0.62, mats });
+  bodyGroup.add(barGroup, turbineL, turbineR);
+  if (rig.flames?.[0]) rig.flames[0].position.set(0, 0, -0.2);
+
+  rig.ownedMaterials.push(...mats.owned, redMat, blueMat);
+  rig.source = 'glb-riot-control-upgraded';
+  return rig;
+}

@@ -304,3 +304,17 @@ Rollback checkpoints: `checkpoint/pre-v14-complete-game` (`b9371f6`), `checkpoin
 - Real-GLB Node audit parsed all 4 actual binary `.glb` files via `GLTFLoader.parse`: **4/4 symmetric wheels, `minY: -0.722`, length `4.55 m`, independent cloned materials, and real `DecalGeometry` clipping (`81` tris on `terminator.glb`, `282` tris on `apex_x.glb`)**.
 - Note: `scorpion.glb` uses `SkinnedMesh` geometry, so bone wheels spin/steer and PBR paint/finish controls work, while static `DecalGeometry` decals and BVH bounds trees are skipped on `SkinnedMesh` objects.
 - Live Chrome screenshot/console verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
+
+---
+
+## v1.4.0 — Complete 8/8 Real `.glb` Arsenal Roster
+
+All 8 Arsenal slots now load real `.glb` 3D models from `public/models/cars/` (with procedural fallbacks preserved only as safety nets):
+1. `terminator.glb` — **TERMINATOR** (`3.22 MB`, 4 pivot wheels, 3 BVH paint meshes)
+2. `scorpion.glb` — **SCORPION** (`10.46 MB`, 4 bone-rigged `SkinnedMesh` wheels)
+3. `apex_x.glb` — **APEX-X** (`3.60 MB`, 4 pivot wheels, 3 BVH paint meshes)
+4. `ronin.glb` — **RONIN** (`1.39 MB`, 4 pivot wheels, 7 BVH paint meshes)
+5. `riot_control.glb` — **RIOT CONTROL** (replaced `ripper`/`reaper`; `3.71 MB`, Żuk armored van with roof blue/red LED siren lightbar & twin rear turbines; wheels merged inside `Plane018_0`)
+6. `goliath.glb` — **GOLIATH** (renamed from `marauder`; converted from `merc-rocket-league.3mf`, `1.93 MB`, 4 pivot wheels split into rubber tires + alloy rims, quad LED headlights, rear taillight bars & twin turbines)
+7. `vulcan.glb` — **VULCAN** (`8.31 MB`, two-tone metallic + forged carbon PBR hull, smoked iridescent canopy, all 12 flat SketchUp wheel parts replaced with 4 custom `CarPartsLibrary` wheels, wingtip strobes & twin turbines)
+8. `aftershock.glb` — **AFTERSHOCK** (`11.98 MB`, Fennec Rally Hatchback, 4 pivot wheels, 2 BVH paint meshes)
