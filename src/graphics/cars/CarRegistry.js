@@ -29,7 +29,7 @@ export const ARSENAL_CARS = Object.freeze([
   }),
   Object.freeze({
     id: 'scorpion',
-    name: 'SCORPION',
+    name: 'APEX-X',
     codename: 'SC-88',
     classLabel: 'Cyber Muscle',
     tagline: 'Razor-edged armored interceptor tuned for aggressive kickoff pressure.',
@@ -40,7 +40,7 @@ export const ARSENAL_CARS = Object.freeze([
   }),
   Object.freeze({
     id: 'apex_x',
-    name: 'APEX-X',
+    name: 'SCORPION',
     codename: 'OC-09',
     classLabel: 'Stunt Buggy',
     tagline: 'Iconic open-wheel aerial chassis with crisp ball-control balance.',
