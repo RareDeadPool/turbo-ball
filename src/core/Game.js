@@ -41,8 +41,8 @@ import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
 import { autoRigGLBCar } from '../graphics/cars/CarAutoRigger.js';
 
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
-// Prioritize the 4 real installed .glb cars in 1v1/2v2 before cycling fallbacks
-const BOT_CAR_POOL = ['scorpion', 'apex_x', 'ronin', 'terminator', 'ripper', 'marauder', 'vulcan', 'aftershock'];
+// Prioritize the 5 real installed .glb cars in 1v1/2v2 before cycling fallbacks
+const BOT_CAR_POOL = ['aftershock', 'scorpion', 'apex_x', 'ronin', 'terminator', 'ripper', 'marauder', 'vulcan'];
 const BOT_LIVERIES = ['dual-stripes', 'gt-offset', 'cyber-hex', 'shards', 'lightning', 'checkered', 'hazard'];
 const BOT_FINISHES = ['satin', 'metallic', 'gloss', 'titanium', 'carbon'];
 const BOT_RIMS = ['5spoke', 'turbine', 'cyberblade', 'beadlock'];

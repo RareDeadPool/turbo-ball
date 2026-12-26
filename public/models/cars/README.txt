@@ -12,7 +12,7 @@ Slot filenames:
   5. ripper.glb       — RIPPER      (Fallback: procedural hot rod until .glb added)
   6. marauder.glb     — MARAUDER    (Fallback: procedural tactical van until .glb added)
   7. vulcan.glb       — VULCAN      (Fallback: procedural hyper-proto until .glb added)
-  8. aftershock.glb   — AFTERSHOCK  (Fallback: procedural desert brawler until .glb added)
+  8. aftershock.glb   — AFTERSHOCK  (Installed: Fennec / Rally Hatchback)
 
 Tip: Press F4 inside the Garage to open Dev Calibration (Rotation Y, Scale,
 Wheel Offset, Thruster X/Y/Z) or drag-and-drop any .glb straight onto the Garage.

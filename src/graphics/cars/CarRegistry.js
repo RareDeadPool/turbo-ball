@@ -95,12 +95,12 @@ export const ARSENAL_CARS = Object.freeze([
   Object.freeze({
     id: 'aftershock',
     name: 'AFTERSHOCK',
-    codename: 'DX-4X',
-    classLabel: 'Jet Fighter Rig',
-    tagline: 'Twin-thruster brawler built for supersonic clears and hard demos.',
+    codename: 'FN-01',
+    classLabel: 'Rally Hatchback',
+    tagline: 'Boxy wide-stance street hatch built for booming clears & clean flicks.',
     glbUrl: '/models/cars/aftershock.glb',
-    calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
-    stats: { handling: 76, armor: 95, aero: 74, turbo: 98 },
+    calibration: { rotationY: -Math.PI * 0.5, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    stats: { handling: 94, armor: 82, aero: 86, turbo: 95 },
     builder: buildWarhog,
   }),
 ]);
