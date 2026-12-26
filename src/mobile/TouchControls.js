@@ -1,4 +1,5 @@
 import { isCoarsePointer } from './MobileOptimizer.js';
+import { applyCameraRelativeSteering } from '../input/cameraRelativeInput.js';
 
 const DEADZONE = 0.12;
 const JOY_MAX_RADIUS = 52;
@@ -339,80 +340,22 @@ export class TouchControls {
     this.el.classList.toggle('is-visible', this.visible);
   }
 
+  getJoystickVector() {
+    if (!this.visible) return { x: 0, y: 0 };
+    return { x: this._joyVec.x, y: this._joyVec.y };
+  }
+
+  isBoosting() {
+    return this.visible && this._boostId !== null;
+  }
+
   /**
-   * Merges fixed-joystick camera-relative directional steering into InputManager controls:
-   * - On ground: push joystick in ANY 360° screen direction and the car steers smoothly
-   *   and drives toward that direction relative to the current camera view.
-   * - Airborne / vertical: falls back smoothly to direct joystick pitch/yaw/roll.
-   * Desktop keyboard inputs pass through untouched when touch joystick is idle.
+   * Merges fixed-joystick camera-relative directional steering into InputManager controls.
    */
   mergeIntoControls(base = {}, ctx = null) {
     if (!this.visible) return base;
-    const jx = this._joyVec.x;
-    const jy = this._joyVec.y;
-    const mag = Math.min(1, Math.hypot(jx, jy));
-    const boosting = this._boostId !== null;
-    const out = { ...base };
-
-    if (mag > 0.01) {
-      if (ctx?.carGrounded && ctx.carQuat && Number.isFinite(ctx.cameraYaw)) {
-        const q = ctx.carQuat;
-        // Local forward (+Z) rotated by car quaternion projected onto XZ
-        const fx = 2 * (q.x * q.z + q.w * q.y);
-        const fz = 1 - 2 * (q.x * q.x + q.y * q.y);
-        const fLen = Math.hypot(fx, fz);
-
-        if (fLen > 0.25) {
-          const carFwdX = fx / fLen;
-          const carFwdZ = fz / fLen;
-          // Camera screen-space basis on XZ plane (matches GameCamera._viewForward)
-          const camFwdX = Math.sin(ctx.cameraYaw);
-          const camFwdZ = Math.cos(ctx.cameraYaw);
-          const camRightX = -camFwdZ;
-          const camRightZ = camFwdX;
-
-          const desX = camFwdX * jy + camRightX * jx;
-          const desZ = camFwdZ * jy + camRightZ * jx;
-          const dLen = Math.hypot(desX, desZ) || 1;
-          const dirX = desX / dLen;
-          const dirZ = desZ / dLen;
-
-          // Verified CarController sign: crossY > 0 => steerRight (+), crossY < 0 => steerLeft (-)
-          const forwardDot = carFwdX * dirX + carFwdZ * dirZ;
-          const crossY = carFwdX * dirZ - carFwdZ * dirX;
-          const angleErr = Math.atan2(crossY, forwardDot);
-
-          const steer = Math.max(-1, Math.min(1, angleErr / 0.72));
-          // Always drive forward toward the joystick direction; engage handbrake for tight U-turns
-          const speed = ctx.carSpeed ?? 0;
-          const sharpTurn = forwardDot < -0.25 && speed > 5.0;
-
-          out.analogThrottle = Math.max(0.28, mag);
-          out.analogSteer = Math.abs(angleErr) < 0.04 ? 0 : steer;
-          out.accelerate = true;
-          out.brake = false;
-          out.steerLeft = steer < -0.14;
-          out.steerRight = steer > 0.14;
-          if (sharpTurn) out.handbrake = true;
-        } else {
-          out.analogSteer = jx;
-          out.analogThrottle = jy;
-          if (jx < -0.1) out.steerLeft = true;
-          if (jx > 0.1) out.steerRight = true;
-          if (jy > 0.12) out.accelerate = true;
-          if (jy < -0.18) out.brake = true;
-        }
-      } else {
-        out.analogSteer = jx;
-        out.analogThrottle = jy;
-        if (jx < -0.1) out.steerLeft = true;
-        if (jx > 0.1) out.steerRight = true;
-        if (jy > 0.12) out.accelerate = true;
-        if (jy < -0.18) out.brake = true;
-      }
-    }
-    if (boosting) out.boost = true;
-    return out;
+    const out = this._boostId !== null ? { ...base, boost: true } : base;
+    return applyCameraRelativeSteering(this._joyVec.x, this._joyVec.y, out, ctx);
   }
 
   updateHud({ boost = 100, dodgeReady = true } = {}) {

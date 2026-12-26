@@ -32,8 +32,8 @@ export const QUALITY_PRESETS = Object.freeze({
   high: Object.freeze({
     id: 'high',
     label: 'High',
-    maxPixelRatio: 2.0,
-    shadowMapSize: 4096,
+    maxPixelRatio: 1.75,
+    shadowMapSize: 2048,
     shadowsEnabled: true,
     postProcessing: true,
     bloom: true,

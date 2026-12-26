@@ -98,6 +98,7 @@ export class Car {
     this._wheelSpin = 0;
     this._smoothPitch = 0;
     this._smoothRoll = 0;
+    this._fxPhase = Math.random() * Math.PI * 2;
 
     this._prevPos = new THREE.Vector3();
     this._currPos = new THREE.Vector3();
@@ -304,16 +305,20 @@ export class Car {
     this._brakeLightMat.emissiveIntensity = braking ? 2.8 : 0.95;
     this._reverseLightMat.emissiveIntensity = reversing ? 1.9 : 0.0;
 
-    // Boost exhaust flames & real-time PointLight lighting up grass/walls behind the thruster!
+    // Boost exhaust flames & smooth harmonic thruster glow (no random strobe flicker!).
+    this._fxPhase += dt * 28;
     for (const flame of this._flames) {
       flame.visible = this.isBoosting;
       if (this.isBoosting) {
         const speedScale = 0.85 + Math.min(0.65, this.currState.speed / 50);
-        flame.scale.set(1, 1, speedScale * (0.9 + Math.random() * 0.25));
+        const shimmer = 0.96 + Math.sin(this._fxPhase) * 0.055 + Math.sin(this._fxPhase * 2.1) * 0.025;
+        flame.scale.set(1, 1, speedScale * shimmer);
       }
     }
     if (this._boostLight) {
-      this._boostLight.intensity = this.isBoosting ? 7.5 + Math.random() * 1.5 : 0;
+      this._boostLight.intensity = this.isBoosting
+        ? 7.8 + Math.sin(this._fxPhase * 0.9) * 0.45 + Math.sin(this._fxPhase * 1.9) * 0.2
+        : 0;
     }
   }
 

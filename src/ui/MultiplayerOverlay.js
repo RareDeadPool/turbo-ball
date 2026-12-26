@@ -20,6 +20,7 @@ export class MultiplayerOverlay {
     this.cb = {
       onProfileChange: callbacks.onProfileChange ?? (() => {}),
       onClose: callbacks.onClose ?? (() => {}),
+      onPlayOffline: callbacks.onPlayOffline ?? null,
     };
 
     this.activeTab = 'online'; // 'online' | 'party'
@@ -81,8 +82,9 @@ export class MultiplayerOverlay {
         </div>
 
         <div class="mp-server-row" id="mp-server-row" style="display:none">
-          <input type="text" id="mp-server-input" placeholder="Default: current host /ws (or wss://your-server/ws)" />
+          <input type="text" id="mp-server-input" placeholder="Paste backend URL (e.g. wss://your-app.onrender.com/ws)" />
           <button type="button" class="mp-mini-btn is-solid" id="mp-server-connect">CONNECT</button>
+          <button type="button" class="mp-mini-btn" id="mp-btn-offline-bots" style="display:none">PLAY VS BOTS</button>
         </div>
 
         <!-- 3. 2-COLUMN SEGMENTED HUB SWITCHER -->
@@ -261,8 +263,17 @@ export class MultiplayerOverlay {
     this.el.querySelector('#mp-server-connect').addEventListener('click', () => {
       const url = srvInput.value.trim();
       this.save.updateSettings({ mpServerUrl: url });
+      this._setError('');
       this._connectAndSyncProfile();
     });
+    const botsBtn = this.el.querySelector('#mp-btn-offline-bots');
+    if (botsBtn && this.cb.onPlayOffline) {
+      botsBtn.style.display = 'inline-flex';
+      botsBtn.addEventListener('click', () => {
+        this.hideForMatch();
+        this.cb.onPlayOffline(this.selectedQueueMode);
+      });
+    }
 
     this.el.querySelector('#mp-btn-close').addEventListener('click', () => this.close());
     this.el.addEventListener('click', (e) => {
@@ -367,7 +378,14 @@ export class MultiplayerOverlay {
       pill.classList.toggle('is-online', Boolean(s.connected));
       pill.classList.toggle('is-connecting', Boolean(s.connecting));
       txt.textContent = s.connected ? 'ONLINE' : s.connecting ? 'CONNECTING' : 'OFFLINE';
-      if (s.error) this._setError(s.error);
+      if (s.connected) {
+        this._setError('');
+      } else if (s.error) {
+        this._setError(s.error);
+        // Auto-reveal SRV input on failure so user can paste a Render/Railway backend URL immediately
+        const row = this.el.querySelector('#mp-server-row');
+        if (row) row.style.display = 'flex';
+      }
     });
     this.mp.on('ping', (ms) => {
       const el = this.el.querySelector('#mp-ping-text');

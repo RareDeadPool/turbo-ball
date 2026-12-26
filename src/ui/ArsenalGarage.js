@@ -805,14 +805,20 @@ export class ArsenalGarage {
 
   update(dt) {
     if (!this.active) return;
+    this._fxPhase = (this._fxPhase ?? 0) + dt * 28;
     this._showroom?.update(dt, this.testBoost);
     if (this.spinEnabled && this.activeTab !== 'spray') this.turntable.rotation.y += dt * 0.28;
     if (this.rig) {
+      const shimmer = 0.96 + Math.sin(this._fxPhase) * 0.055 + Math.sin(this._fxPhase * 2.1) * 0.025;
       for (const flame of this.rig.flames) {
         flame.visible = this.testBoost;
-        if (this.testBoost) flame.scale.set(1, 1, 0.95 + Math.random() * 0.25);
+        if (this.testBoost) flame.scale.set(1, 1, shimmer);
       }
-      if (this.rig.boostLight) this.rig.boostLight.intensity = this.testBoost ? 8.5 + Math.random() * 2 : 0;
+      if (this.rig.boostLight) {
+        this.rig.boostLight.intensity = this.testBoost
+          ? 8.5 + Math.sin(this._fxPhase * 0.9) * 0.5 + Math.sin(this._fxPhase * 1.9) * 0.25
+          : 0;
+      }
     }
     this.cameraCtrl.update(dt);
   }

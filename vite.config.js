@@ -2,13 +2,15 @@ import { defineConfig } from 'vite';
 import { attachMultiplayerWS } from './server/attachMultiplayerWS.js';
 
 function turboballMultiplayerPlugin() {
+  const attach = (server) => {
+    if (!server.httpServer) return;
+    const mp = attachMultiplayerWS(server.httpServer, { path: '/ws' });
+    server.httpServer.once('close', () => mp.close());
+  };
   return {
     name: 'turboball-multiplayer-ws',
-    configureServer(server) {
-      if (!server.httpServer) return;
-      const mp = attachMultiplayerWS(server.httpServer, { path: '/ws' });
-      server.httpServer.once('close', () => mp.close());
-    },
+    configureServer: attach,
+    configurePreviewServer: attach,
   };
 }
 

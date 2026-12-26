@@ -50,12 +50,12 @@ export class PostProcessing {
 
       const ssao = new SSAOEffect(this.camera, normalPass.texture, {
         blendFunction: BlendFunction.MULTIPLY,
-        samples: 11, // prime, not a multiple of rings
-        rings: 7,
+        samples: 7, // prime, not a multiple of rings; smooth & ~2.5x faster than 11x7
+        rings: 4,
         resolutionScale: 0.5,
         radius: 0.14,
-        intensity: 1.65,
-        bias: 0.03,
+        intensity: 1.45,
+        bias: 0.035,
         luminanceInfluence: 0.65,
         worldDistanceThreshold: 95,
         worldDistanceFalloff: 18,
@@ -103,12 +103,15 @@ export class PostProcessing {
       radialModulation: true,
       modulationOffset: 0.25,
     });
-    this.composer.addPass(new EffectPass(this.camera, this.aberration));
+    this._aberrationPass = new EffectPass(this.camera, this.aberration);
+    this._aberrationPass.enabled = false; // Skip full-screen pass unless supersonic!
+    this.composer.addPass(this._aberrationPass);
     this.composer.setSize(this._size.width, this._size.height, false);
   }
 
   setAberration(amount) {
     this.aberration?.offset.set(amount, amount * 0.5);
+    if (this._aberrationPass) this._aberrationPass.enabled = amount > 0.0001;
   }
 
   setSize({ width, height }) {
@@ -131,5 +134,6 @@ export class PostProcessing {
     this.composer?.dispose();
     this.composer = null;
     this.aberration = null;
+    this._aberrationPass = null;
   }
 }

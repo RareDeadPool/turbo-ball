@@ -28,6 +28,7 @@ import { Ball } from '../gameplay/Ball.js';
 import { Car } from '../vehicles/Car.js';
 import { CarController } from '../vehicles/CarController.js';
 import { InputManager } from '../input/InputManager.js';
+import { applyCameraRelativeSteering } from '../input/cameraRelativeInput.js';
 import { SaveManager } from '../utils/SaveManager.js';
 import { GameStateManager, GAME_STATES } from '../game/GameStateManager.js';
 import { MatchManager } from '../game/MatchManager.js';
@@ -401,6 +402,12 @@ export class Game {
       this.mpOverlay = new MultiplayerOverlay(this.hud.root, this.save, this.mp, {
         onProfileChange: () => this.hud?.menus.refreshPlayerName(),
         onClose: () => {},
+        onPlayOffline: (mode) => this.launchMatch({
+          mode: mode || '2v2',
+          difficulty: this.save.settings.lastDifficulty || 'pro',
+          durationSeconds: this.save.settings.lastDuration || 180,
+          team: this._playerTeam || 'blue',
+        }),
       });
       this.mp.on('matchStart', (info) => {
         this._mpMatchQueue = this._mpMatchQueue.then(() => this._startMultiplayerMatch(info));
@@ -1061,14 +1068,27 @@ export class Game {
 
   _getPlayerControls() {
     const base = this.input ? this.input.getSnapshot() : {};
-    if (!this.touchControls) return base;
     const car = this.playerCar;
-    return this.touchControls.mergeIntoControls(base, {
+    const ctx = {
       carQuat: car?.currState?.rotation ?? car?.mesh?.quaternion ?? null,
       carGrounded: Boolean(car?.grounded),
       carSpeed: car?.currState?.speed ?? 0,
       cameraYaw: this.chaseCamera?.viewYaw ?? Math.PI,
-    });
+    };
+
+    // Unified camera-relative 360° directional steering for BOTH fixed mobile joystick & keyboard (WASD/Arrows).
+    const joy = this.touchControls?.getJoystickVector?.() ?? { x: 0, y: 0 };
+    const merged = this.touchControls?.isBoosting?.() ? { ...base, boost: true } : base;
+    if (Math.hypot(joy.x, joy.y) > 0.01) {
+      return applyCameraRelativeSteering(joy.x, joy.y, merged, ctx);
+    }
+    const kbX = (merged.steerRight ? 1 : 0) - (merged.steerLeft ? 1 : 0);
+    const kbY = (merged.accelerate ? 1 : 0) - (merged.brake ? 1 : 0);
+    if (kbX !== 0 || kbY !== 0) {
+      const len = Math.hypot(kbX, kbY);
+      return applyCameraRelativeSteering(kbX / len, kbY / len, merged, ctx);
+    }
+    return merged;
   }
 
   _applySettings(patch) {
@@ -1436,6 +1456,7 @@ export class Game {
   }
 
   _update(dt) {
+    this._lastFrameDt = dt;
     this._elapsed += dt;
     if (this._shotCooldown > 0) this._shotCooldown = Math.max(0, this._shotCooldown - dt);
     if (this._saveCooldown > 0) this._saveCooldown = Math.max(0, this._saveCooldown - dt);
@@ -1477,7 +1498,7 @@ export class Game {
       if (!this.fsm.isDrivingLocked && this.input.wasActionJustPressed('jump')) {
         if (this.isMultiplayer) {
           this._mpJumpSeq += 1;
-          this.mp?.sendInput(this.input.getSnapshot(), this._mpJumpSeq);
+          this.mp?.sendInput(this._getPlayerControls(), this._mpJumpSeq);
         } else {
           this.playerController?.queueJumpPress();
         }
@@ -1625,10 +1646,6 @@ export class Game {
         grounded: pCar?.grounded ?? false,
       });
     } else if (this.fsm.state === GAME_STATES.MAIN_MENU) {
-      // Subtle idle showcase car engine rumble / vibration on center ice
-      if (pCar) {
-        pCar.mesh.position.y = 0.85 + Math.sin(this._elapsed * 26) * 0.006;
-      }
       this.hud?.setSupersonicIntensity(0);
     }
 
@@ -1640,18 +1657,37 @@ export class Game {
     this.smoke.update(dt);
     this.skids.update(dt);
 
-    // State-driven camera choreography
-    const st = this.fsm.state;
-    if (st === GAME_STATES.MAIN_MENU) {
+    // Main-menu showcase orbit updates here; gameplay chase camera & overlays update in _render()
+    // right after syncVisual(alpha) so camera, car, ball & nameplates stay locked to the exact same frame!
+    if (this.fsm.state === GAME_STATES.MAIN_MENU) {
       this._menuAngle += dt * 0.2;
       const dist = 7.4;
       const cx = Math.sin(this._menuAngle) * dist;
       const cz = Math.cos(this._menuAngle) * dist;
       cam.position.set(cx + 1.5, 2.25 + Math.sin(this._menuAngle * 0.8) * 0.28, cz);
       cam.up.set(0, 1, 0);
-      // Frame the live 3D car cleanly on the left-center stage right under ACTIVE CHASSIS nameplate!
       cam.lookAt(1.35, 0.78, 0);
-    } else if (st === GAME_STATES.GOAL_SCORED) {
+    }
+
+    this._fpsFrameAccumulator += 1;
+    this._fpsTimeAccumulator += dt;
+    this._hudElapsed += dt;
+    if (this._hudElapsed >= CONFIG.hud.updateIntervalSeconds) {
+      if (this._fpsTimeAccumulator > 0) this._currentFps = this._fpsFrameAccumulator / this._fpsTimeAccumulator;
+      this._fpsFrameAccumulator = 0;
+      this._fpsTimeAccumulator = 0;
+      this._hudElapsed = 0;
+      this._pushHudUpdate();
+    }
+  }
+
+  _updateMatchCameraAndOverlays(dt) {
+    const st = this.fsm.state;
+    if (st === GAME_STATES.MAIN_MENU || st === GAME_STATES.GARAGE) return;
+    const cam = this.camera.getCamera();
+    const pCar = this.playerCar;
+
+    if (st === GAME_STATES.GOAL_SCORED) {
       this._goalCamAngle += dt * 0.42;
       const r = 24;
       this._tmpVec.set(
@@ -1682,7 +1718,6 @@ export class Game {
       this.camera.update(dt);
     }
 
-    // Floating 3D bot / remote player nameplates & off-screen ball arrow
     if (this.fsm.isInMatch && st !== GAME_STATES.MATCH_END) {
       const { width, height } = this.resizeManager.size;
       this.hud?.updateNameplates(
@@ -1695,17 +1730,6 @@ export class Game {
         this.isMultiplayer,
       );
       this.hud?.updateBallArrow(st !== GAME_STATES.GOAL_SCORED, this.ball.mesh.position, cam, width, height, this._projVec);
-    }
-
-    this._fpsFrameAccumulator += 1;
-    this._fpsTimeAccumulator += dt;
-    this._hudElapsed += dt;
-    if (this._hudElapsed >= CONFIG.hud.updateIntervalSeconds) {
-      if (this._fpsTimeAccumulator > 0) this._currentFps = this._fpsFrameAccumulator / this._fpsTimeAccumulator;
-      this._fpsFrameAccumulator = 0;
-      this._fpsTimeAccumulator = 0;
-      this._hudElapsed = 0;
-      this._pushHudUpdate();
     }
   }
 
@@ -1738,7 +1762,7 @@ export class Game {
       this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
       return;
     }
-    const visualDt = Math.min(0.05, PHYSICS_CONFIG.fixedTimeStep);
+    const visualDt = Math.min(0.05, Math.max(0.001, this._lastFrameDt || PHYSICS_CONFIG.fixedTimeStep));
     if (this.isMultiplayer) {
       const sampled = this._snapBuffer.sample(performance.now());
       if (sampled) {
@@ -1750,16 +1774,17 @@ export class Game {
           }
         }
       }
-      const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
+      const controls = !this.fsm.isDrivingLocked ? this._getPlayerControls() : {};
       if (this.ball?.mesh.visible) this.ball.syncVisual(1, visualDt);
       for (const entry of this.carEntries) {
         entry.car.syncVisual(1, visualDt, entry === this.playerEntry ? controls : {});
       }
+      this._updateMatchCameraAndOverlays(visualDt);
       this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
       return;
     }
 
-    const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
+    const controls = !this.fsm.isDrivingLocked ? this._getPlayerControls() : {};
     if (this.ball?.mesh.visible) this.ball.syncVisual(alpha, visualDt);
     for (const entry of this.carEntries) {
       const c = entry.car.isBot
@@ -1767,6 +1792,7 @@ export class Game {
         : entry === this.playerEntry ? controls : {};
       entry.car.syncVisual(alpha, visualDt, this.fsm.state === GAME_STATES.MAIN_MENU ? {} : c);
     }
+    this._updateMatchCameraAndOverlays(visualDt);
     this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
   }
 

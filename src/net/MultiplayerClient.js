@@ -1,17 +1,59 @@
 /**
  * Lightweight WebSocket client for TurboBall Multiplayer:
+ * - Normalizes pasted server URLs (https://host -> wss://host/ws, http://host -> ws://host/ws).
  * - Connects automatically to `VITE_MP_SERVER_URL`, saved custom server URL,
- *   or same-origin `/ws` (works seamlessly with `npm run dev`, LAN `--host`, and production!).
- * - Measures live RTT ping, handles reconnects cleanly, and emits typed events.
+ *   or same-origin `/ws` (plus local/LAN `:8787/ws` fallback during dev/static testing).
+ * - Emits one clean status error per failed connection (no duplicate error/close flashes).
  */
+export function normalizeServerUrl(raw = '') {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^https:\/\//i.test(s)) s = 'wss://' + s.slice(8);
+  else if (/^http:\/\//i.test(s)) s = 'ws://' + s.slice(7);
+  else if (!/^wss?:\/\//i.test(s)) {
+    const isLocal = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(s);
+    s = `${isLocal ? 'ws' : 'wss'}://${s}`;
+  }
+  try {
+    const u = new URL(s);
+    if (!u.pathname || u.pathname === '/') u.pathname = '/ws';
+    return u.toString();
+  } catch {
+    return s;
+  }
+}
+
+export function isKnownStaticHost() {
+  if (typeof window === 'undefined') return false;
+  return /\.(vercel\.app|netlify\.app|github\.io|pages\.dev)$/i.test(window.location.hostname);
+}
+
 export function resolveDefaultServerUrl(customUrl = '') {
-  const trimmed = String(customUrl ?? '').trim();
-  if (trimmed) return trimmed;
-  const envUrl = import.meta.env?.VITE_MP_SERVER_URL;
-  if (envUrl && String(envUrl).trim()) return String(envUrl).trim();
+  const custom = normalizeServerUrl(customUrl);
+  if (custom) return custom;
+  const envUrl = normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || '');
+  if (envUrl) return envUrl;
   if (typeof window === 'undefined') return 'ws://localhost:8787/ws';
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
+}
+
+function getCandidateUrls(customUrl = '') {
+  const primary = resolveDefaultServerUrl(customUrl);
+  const candidates = [primary];
+  const hasExplicit = Boolean(normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''));
+  if (!hasExplicit && typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isLocalOrLan =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    if (isLocalOrLan && window.location.port !== '8787') {
+      const alt = `ws://${host}:8787/ws`;
+      if (!candidates.includes(alt)) candidates.push(alt);
+    }
+  }
+  return candidates;
 }
 
 export class MultiplayerClient {
@@ -44,63 +86,41 @@ export class MultiplayerClient {
     for (const fn of set) fn(payload);
   }
 
-  async connect(customUrl = '') {
-    const targetUrl = resolveDefaultServerUrl(customUrl);
-    if (this.connected && this.serverUrl === targetUrl && this.ws?.readyState === WebSocket.OPEN) {
-      return true;
-    }
-    if (this.connecting && this.serverUrl === targetUrl) {
-      return new Promise((resolve) => {
-        const off = this.on('status', (s) => {
-          if (s.connected || s.error) {
-            off();
-            resolve(Boolean(s.connected));
-          }
-        });
-      });
-    }
-
-    this.disconnect();
-    this._manualClose = false;
-    this.serverUrl = targetUrl;
-    this.connecting = true;
-    this._emit('status', { connected: false, connecting: true, url: targetUrl });
-
+  _tryConnectOnce(targetUrl) {
     return new Promise((resolve) => {
       let settled = false;
-      const done = (ok) => {
+      let hadError = false;
+      const done = (ok, errText = null) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        resolve({ ok, errText, url: targetUrl });
       };
 
       let ws;
       try {
         ws = new WebSocket(targetUrl);
       } catch (err) {
-        this.connecting = false;
-        this._emit('status', { connected: false, connecting: false, error: err?.message || 'Invalid server URL' });
-        done(false);
+        done(false, err?.message || 'Invalid server URL');
         return;
       }
       this.ws = ws;
 
       const timeout = setTimeout(() => {
-        if (!this.connected) {
-          this.connecting = false;
-          this._emit('status', { connected: false, connecting: false, error: 'Connection timed out' });
+        if (!this.connected && this.ws === ws) {
           try { ws.close(); } catch { /* ignore */ }
-          done(false);
+          done(false, `Timed out connecting to ${targetUrl}`);
         }
-      }, 6500);
+      }, 6000);
 
       ws.addEventListener('open', () => {
+        if (this.ws !== ws) return;
+        clearTimeout(timeout);
         this.connecting = false;
         this.connected = true;
-        clearTimeout(timeout);
+        this.serverUrl = targetUrl;
         this._startPing();
         this._emit('status', { connected: true, connecting: false, url: targetUrl });
-        done(true);
+        done(true, null);
       });
 
       ws.addEventListener('message', (ev) => {
@@ -113,29 +133,79 @@ export class MultiplayerClient {
         this._handleMessage(msg);
       });
 
+      ws.addEventListener('error', () => {
+        hadError = true;
+      });
+
       ws.addEventListener('close', () => {
         clearTimeout(timeout);
+        if (this.ws !== ws) return;
         this._stopPing();
         const wasConnected = this.connected;
-        this.connecting = false;
         this.connected = false;
         this.ws = null;
         this.clientId = null;
         this.pingMs = null;
-        this._emit('status', {
-          connected: false,
-          connecting: false,
-          error: !this._manualClose && !wasConnected ? 'Server unreachable' : null,
-        });
-        done(false);
-      });
-
-      ws.addEventListener('error', () => {
-        if (!this.connected) {
-          this._emit('status', { connected: false, connecting: false, error: 'WebSocket connection failed' });
+        if (!settled) {
+          done(false, hadError ? `Could not reach ${targetUrl}` : `Connection closed (${targetUrl})`);
+          return;
+        }
+        if (wasConnected && !this._manualClose) {
+          this.connecting = false;
+          this._emit('status', { connected: false, connecting: false, error: 'Disconnected from server' });
         }
       });
     });
+  }
+
+  async connect(customUrl = '') {
+    const candidates = getCandidateUrls(customUrl);
+    if (this.connected && candidates.includes(this.serverUrl) && this.ws?.readyState === WebSocket.OPEN) {
+      return true;
+    }
+    if (this.connecting && candidates[0] === this.serverUrl) {
+      return new Promise((resolve) => {
+        const off = this.on('status', (s) => {
+          if (s.connected || s.error) {
+            off();
+            resolve(Boolean(s.connected));
+          }
+        });
+      });
+    }
+
+    this.disconnect();
+    this._manualClose = false;
+    this.serverUrl = candidates[0];
+    this.connecting = true;
+    this._emit('status', { connected: false, connecting: true, url: candidates[0] });
+
+    let lastErr = null;
+    for (const url of candidates) {
+      if (this._manualClose) {
+        this.connecting = false;
+        return false;
+      }
+      this.serverUrl = url;
+      const res = await this._tryConnectOnce(url);
+      if (res.ok) return true;
+      lastErr = res.errText;
+    }
+
+    this.connecting = false;
+    const hasExplicit = Boolean(normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''));
+    const staticHost = !hasExplicit && isKnownStaticHost();
+    const error = staticHost
+      ? 'Live multiplayer server is not hosted on Vercel/static hosting. Paste your Render/Railway WebSocket URL (wss://.../ws) below — or play vs Bots.'
+      : (lastErr || `Server not found at ${this.serverUrl}`);
+    this._emit('status', {
+      connected: false,
+      connecting: false,
+      url: this.serverUrl,
+      staticHost,
+      error,
+    });
+    return false;
   }
 
   disconnect() {
