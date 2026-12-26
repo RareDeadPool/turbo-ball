@@ -302,6 +302,7 @@ export class Game {
         anisotropy: this.quality.anisotropy,
       });
       this.sceneManager.add(this.ball.mesh, 'gameplay');
+      await this.ball.ready;
 
       this.teamAI = new TeamAIController(PHYSICS_CONFIG.arena, {
         difficulty: this.save.settings.lastDifficulty ?? 'pro',

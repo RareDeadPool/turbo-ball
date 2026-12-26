@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { createBallPanelPBR } from '../scene/PBRTextures.js';
+import { GLBCarLoader } from '../graphics/cars/GLBCarLoader.js';
+
+export const DEFAULT_BALL_GLB_URL = '/models/ball/rocket_league_ball.glb';
 
 /**
  * High-detail armored Rocket League-inspired 3D sports ball (truncated icosahedron):
@@ -196,4 +199,74 @@ export function buildBallModel(radius = 2.0, anisotropy = 8) {
   });
 
   return { group, seamGlowMat };
+}
+
+/**
+ * Loads the supplied Rocket League `.glb` ball model, centers its bounding box
+ * precisely at `(0, 0, 0)` (zero rolling wobble), uniformly scales it to match
+ * the Rapier collider diameter (`radius * 2`), enhances PBR reflections/shadows,
+ * and exposes the glowing emissive node material (`Mat.4`) for impact flashes.
+ * Returns `null` if missing or unreadable so Ball falls back gracefully.
+ */
+export async function loadGLBBallModel(
+  url = DEFAULT_BALL_GLB_URL,
+  radius = 2.0,
+  anisotropy = 8,
+) {
+  const loaded = await GLBCarLoader.loadClonedScene(url);
+  if (!loaded?.scene) return null;
+
+  const raw = loaded.scene;
+  raw.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(raw);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z);
+  if (!Number.isFinite(maxDim) || maxDim <= 1e-4) return null;
+
+  const scale = (radius * 2) / maxDim;
+  const wrapper = new THREE.Group();
+  wrapper.name = 'turboball-glb-ball';
+  raw.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+  raw.scale.setScalar(scale);
+  wrapper.add(raw);
+
+  let seamGlowMat = null;
+  const clonedMats = new Map();
+
+  raw.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+
+    const handleMat = (m) => {
+      if (!m) return m;
+      if (clonedMats.has(m.uuid)) return clonedMats.get(m.uuid);
+      const clone = m.clone();
+      if (clone.map) clone.map.anisotropy = Math.min(anisotropy, 16);
+      if (clone.normalMap) clone.normalMap.anisotropy = Math.min(anisotropy, 16);
+      if (clone.roughnessMap) clone.roughnessMap.anisotropy = Math.min(anisotropy, 16);
+      if ('envMapIntensity' in clone) clone.envMapIntensity = 1.45;
+      clone.needsUpdate = true;
+
+      const isGlow =
+        clone.name === 'Mat.4' ||
+        (clone.emissive && (clone.emissive.r + clone.emissive.g + clone.emissive.b > 0.15));
+      if (isGlow && !seamGlowMat) {
+        clone.emissiveIntensity = 1.4;
+        seamGlowMat = clone;
+      }
+      clonedMats.set(m.uuid, clone);
+      return clone;
+    };
+
+    obj.material = Array.isArray(obj.material)
+      ? obj.material.map(handleMat)
+      : handleMat(obj.material);
+  });
+
+  return { group: wrapper, seamGlowMat, source: 'glb' };
 }

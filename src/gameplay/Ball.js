@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { buildBallModel } from './BallModel.js';
+import { buildBallModel, loadGLBBallModel, DEFAULT_BALL_GLB_URL } from './BallModel.js';
 import { disposeObject } from '../utils/disposeObject.js';
 
 /**
  * Dynamic arcade football pairing a CCD Rapier sphere collider (perfect radius = 2.0m)
- * with the custom 3D truncated-icosahedron manufactured panel shell.
+ * with the supplied Rocket League `.glb` ball model (graceful fallback to procedural panels).
  */
 export class Ball {
-  constructor(physics, config, { anisotropy = 8 } = {}) {
+  constructor(physics, config, { anisotropy = 8, glbUrl = DEFAULT_BALL_GLB_URL } = {}) {
     this.physics = physics;
     this.config = config;
     this.radius = config.radius;
+    this._disposed = false;
+    this._isGLB = false;
 
     const { rigidBody, collider } = physics.createDynamicSphere({
       radius: config.radius,
@@ -31,15 +33,42 @@ export class Ball {
     this.currState = this.prevState;
     this._impactFlash = 0;
 
-    const built = buildBallModel(config.radius, anisotropy);
-    this.mesh = built.group;
-    this._seamGlowMat = built.seamGlowMat;
+    const fallback = buildBallModel(config.radius, anisotropy);
+    this.mesh = new THREE.Group();
+    this.mesh.name = 'turboball-ball-root';
+    this._visual = fallback.group;
+    this.mesh.add(this._visual);
+    this._seamGlowMat = fallback.seamGlowMat;
 
     this._prevPos = new THREE.Vector3();
     this._currPos = new THREE.Vector3();
     this._prevQuat = new THREE.Quaternion();
     this._currQuat = new THREE.Quaternion();
     this.syncVisual(1, 0.016);
+
+    this.ready = this._loadGLBVisual(glbUrl, config.radius, anisotropy);
+  }
+
+  async _loadGLBVisual(url, radius, anisotropy) {
+    if (!url) return false;
+    try {
+      const glb = await loadGLBBallModel(url, radius, anisotropy);
+      if (!glb || this._disposed) {
+        if (glb?.group) glb.group.removeFromParent();
+        return false;
+      }
+      if (this._visual) {
+        this._visual.removeFromParent();
+        if (!this._isGLB) disposeObject(this._visual);
+      }
+      this._visual = glb.group;
+      this.mesh.add(this._visual);
+      this._seamGlowMat = glb.seamGlowMat;
+      this._isGLB = true;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   triggerImpactFlash(intensity = 1.0) {
@@ -117,12 +146,25 @@ export class Ball {
     if (this._impactFlash > 0) {
       this._impactFlash = Math.max(0, this._impactFlash - dt * 3.8);
     }
-    const speedGlow = Math.min(1, this.currState.speed / 35) * 0.5;
-    this._seamGlowMat.emissiveIntensity = 1.2 + speedGlow + this._impactFlash * 2.2;
+    if (this._seamGlowMat) {
+      const speedGlow = Math.min(1, this.currState.speed / 35) * 0.5;
+      this._seamGlowMat.emissiveIntensity = 1.2 + speedGlow + this._impactFlash * 2.2;
+    }
   }
 
   dispose() {
-    disposeObject(this.mesh);
+    this._disposed = true;
+    if (this._visual && !this._isGLB) {
+      disposeObject(this._visual);
+    } else if (this._visual && this._isGLB) {
+      this._visual.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) m?.dispose?.();
+      });
+    }
+    this._visual?.removeFromParent();
+    this._visual = null;
     this.mesh.removeFromParent();
   }
 }
