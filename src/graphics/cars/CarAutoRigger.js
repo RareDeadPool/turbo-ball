@@ -9,7 +9,7 @@ const RIM_RE = /(rim|alloy|spoke|cristiano|dieci|wheel_metal|hub)/i;
 const CALIPER_RE = /(caliper|brake_pad|brake)/i;
 const LIGHT_RE = /(headlight|taillight|lamp|led|glow|beacon|bulb|drl)/i;
 const PAINT_RE = /(\bpaint\b|_paint|paint_0|bodypaint|carpaint|car_paint|bonnet|hood|door|fender|body_ref|body_unref|dominus_body|octane_body|fennec.*body)/i;
-const WHEEL_NODE_RE = /(wheel|tire|tyre|rim|alloy|dieci|cristiano|_wh_|^alpha[\s_-]*(fl|fr|bl|br|rl|rr))/i;
+const WHEEL_NODE_RE = /(wheel|tire|tyre|ttire|rim|alloy|dieci|cristiano|_wh_|^alpha[\s_-]*(fl|fr|bl|br|rl|rr))/i;
 const BONE_END_RE = /_end_/i;
 
 const CORNER_NAMES = ['FL', 'FR', 'RL', 'RR'];

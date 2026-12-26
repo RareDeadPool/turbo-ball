@@ -1,6 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
-import { enhanceGoliathGLB, enhanceRiotControlGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
+import { enhanceGoliathGLB, enhanceTasmanGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -61,15 +61,15 @@ export const ARSENAL_CARS = Object.freeze([
     builder: buildPhantom,
   }),
   Object.freeze({
-    id: 'riot_control',
-    name: 'RIOT CONTROL',
-    codename: 'RC-99',
-    classLabel: 'Armored Enforcer',
-    tagline: 'Heavy vintage riot van refit with roof siren beacons & twin boosters.',
-    glbUrl: '/models/cars/riot_control.glb',
-    calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
-    enhancer: enhanceRiotControlGLB,
-    stats: { handling: 76, armor: 98, aero: 64, turbo: 91 },
+    id: 'tasman',
+    name: 'TASMAN',
+    codename: 'KT-25',
+    classLabel: 'Off-Road Pickup',
+    tagline: 'Rugged 2025 armored sports-bar pickup built for brutal clears & power shots.',
+    glbUrl: '/models/cars/tasman.glb',
+    calibration: { rotationY: Math.PI * 0.5, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    enhancer: enhanceTasmanGLB,
+    stats: { handling: 82, armor: 96, aero: 72, turbo: 93 },
     builder: buildHellfire,
   }),
   Object.freeze({
@@ -114,9 +114,10 @@ const LEGACY_ALIASES = Object.freeze({
   interceptor: 'scorpion',
   phantom: 'ronin',
   takumi: 'ronin',
-  hellfire: 'riot_control',
-  ripper: 'riot_control',
-  reaper: 'riot_control',
+  hellfire: 'tasman',
+  ripper: 'tasman',
+  reaper: 'tasman',
+  riot_control: 'tasman',
   juggernaut: 'goliath',
   marauder: 'goliath',
   valkyrie: 'vulcan',

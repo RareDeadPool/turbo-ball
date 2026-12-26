@@ -503,3 +503,54 @@ export function enhanceRiotControlGLB(rig, config = {}) {
   rig.source = 'glb-riot-control-upgraded';
   return rig;
 }
+
+/**
+ * Enhances `tasman.glb` (2025 Kia Tasman off-road pickup):
+ * - Fixes Sketchfab's exported chalky roughness=0.999 on carpaint_* into glossy clearcoat metallic!
+ * - Boosts emissive headlamps, DRLs & rear light bars for selective bloom
+ * - Mounts twin machined heat-blued LatheGeometry rear jet turbines under the pickup bumper
+ * - Keeps full BVH + DecalGeometry & live Garage paint/finish customization
+ */
+export function enhanceTasmanGLB(rig, config = {}) {
+  const { bodyGroup, solidMeshes } = rig;
+  const mats = createCarMaterialPack({
+    anisotropy: config.anisotropy ?? 8,
+    rimColor: config.rimColor ?? '#c4ced8',
+    caliperColor: config.caliperColor ?? '#ff2a3c',
+    accentColor: config.accentColor ?? '#00E5FF',
+  });
+
+  const finishPreset = PAINT_FINISHES.find((f) => f.id === (config.finish ?? 'metallic')) ?? PAINT_FINISHES[3];
+  const paintMats = [];
+  for (const m of solidMeshes) {
+    const mat = m.material;
+    if (!mat) continue;
+    if (/carpaint/i.test(mat.name || '')) {
+      mat.roughness = finishPreset.roughness;
+      mat.metalness = finishPreset.metalness;
+      if ('clearcoat' in mat) mat.clearcoat = Math.max(0.82, finishPreset.clearcoat ?? 0.8);
+      if ('clearcoatRoughness' in mat) mat.clearcoatRoughness = Math.min(0.14, finishPreset.clearcoatRoughness ?? 0.1);
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.65;
+      if (config.primaryColor && mat.color) mat.color.set(config.primaryColor);
+      mat.needsUpdate = true;
+      if (!paintMats.includes(mat)) paintMats.push(mat);
+    } else if (/lights_on|turn_signal|headlamp_main/i.test(mat.name || '') && mat.emissive) {
+      mat.emissiveIntensity = Math.max(mat.emissiveIntensity ?? 0, 2.8);
+    } else if (/Highglossy_Dark_Red/i.test(mat.name || '')) {
+      if (!rig.classified.calipers.includes(mat)) rig.classified.calipers.push(mat);
+    }
+  }
+
+  // Twin rear heavy-duty jet turbines tucked cleanly below pickup tailgate bumper
+  const turbineL = buildJetTurbine({ pos: [-0.46, -0.22, -2.12], radius: 0.17, length: 0.58, mats });
+  const turbineR = buildJetTurbine({ pos: [0.46, -0.22, -2.12], radius: 0.17, length: 0.58, mats });
+  bodyGroup.add(turbineL, turbineR);
+  if (rig.flames?.[0]) rig.flames[0].position.set(0, 0, -0.18);
+
+  if (paintMats.length > 0) {
+    rig.classified.bodyPaint = paintMats;
+  }
+  rig.ownedMaterials.push(...mats.owned);
+  rig.source = 'glb-tasman-upgraded';
+  return rig;
+}

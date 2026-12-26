@@ -41,8 +41,8 @@ import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
 import { autoRigGLBCar } from '../graphics/cars/CarAutoRigger.js';
 
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
-// ALL 8/8 Arsenal slots now run real .glb 3D models!
-const BOT_CAR_POOL = ['riot_control', 'goliath', 'vulcan', 'aftershock', 'scorpion', 'apex_x', 'ronin', 'terminator'];
+// ALL 8/8 Arsenal slots run real .glb 3D models!
+const BOT_CAR_POOL = ['tasman', 'goliath', 'vulcan', 'aftershock', 'scorpion', 'apex_x', 'ronin', 'terminator'];
 const BOT_LIVERIES = ['dual-stripes', 'gt-offset', 'cyber-hex', 'shards', 'lightning', 'checkered', 'hazard'];
 const BOT_FINISHES = ['satin', 'metallic', 'gloss', 'titanium', 'carbon'];
 const BOT_RIMS = ['5spoke', 'turbine', 'cyberblade', 'beadlock'];

@@ -9,7 +9,7 @@ Slot filenames:
   2. scorpion.glb     — SCORPION    (Installed: Fortnite Scorpion / Cyber Muscle)
   3. apex_x.glb       — APEX-X      (Installed: Octane / Stunt Buggy)
   4. ronin.glb        — RONIN       (Installed: Rocket Bunny MX-5 NA / JDM Coupe)
-  5. riot_control.glb — RIOT CONTROL (Installed: armored Zuk van w/ siren lightbar & twin turbines)
+  5. tasman.glb       — TASMAN      (Installed: Kia Tasman 2025 pickup, clearcoat PBR & twin turbines)
   6. goliath.glb      — GOLIATH     (Installed: converted from merc-rocket-league.3mf, PBR upgraded)
   7. vulcan.glb       — VULCAN      (Installed: Vulcan shell upgraded w/ PBR carbon, custom wheels & turbines)
   8. aftershock.glb   — AFTERSHOCK  (Installed: Fennec / Rally Hatchback)
