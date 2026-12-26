@@ -91,6 +91,7 @@ export class InputManager {
     }
     if (
       event.code === 'Space' ||
+      event.code === 'Tab' ||
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
       event.code === 'ArrowLeft' ||

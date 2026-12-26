@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const VERT = `varying vec3 vW; varying vec2 vUv;
 void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 
-const WALL = `uniform vec3 uP[3]; uniform float uTime; uniform vec2 uGoal; varying vec3 vW;
+const WALL = `uniform vec3 uP[5]; uniform float uTime; uniform vec2 uGoal; varying vec3 vW;
 float hex(vec2 p){ vec2 s = vec2(1.0,1.732);
   vec2 a = mod(p,s)-s*0.5, b = mod(p-s*0.5,s)-s*0.5;
   vec2 g = abs(dot(a,a) < dot(b,b) ? a : b);
@@ -13,7 +13,7 @@ void main(){
   bool endWall = abs(n.z) > 0.5;
   if (endWall && abs(vW.x) < uGoal.x && vW.y < uGoal.y) discard;
   float hit = 0.0;
-  for(int i=0;i<3;i++) hit += 1.0 - smoothstep(2.0,8.0,distance(vW,uP[i]));
+  for(int i=0;i<5;i++) hit += 1.0 - smoothstep(2.0,8.0,distance(vW,uP[i]));
   float fres = pow(1.0 - abs(dot(n,normalize(cameraPosition - vW))), 3.0);
   float h = hex(vec2(endWall ? vW.x : vW.z, vW.y + uTime*0.4) * 0.6);
   vec3 col = mix(vec3(0.32,0.78,1.0), vec3(0.88,0.96,1.0), clamp(fres * 1.4, 0.0, 1.0));
@@ -36,7 +36,7 @@ export class ArenaVFX {
     this.wallMat = additive({
       vertexShader: VERT, fragmentShader: WALL,
       uniforms: {
-        uP: { value: [0, 1, 2].map(() => new THREE.Vector3(0, -99, 0)) },
+        uP: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, -99, 0)) },
         uTime: { value: 0 },
         uGoal: { value: new THREE.Vector2((arena.goalWidth ?? 20) / 2, arena.goalHeight ?? 8) },
       },
@@ -95,7 +95,11 @@ export class ArenaVFX {
   update(dt, ball, cars) {
     const u = this.wallMat.uniforms;
     u.uTime.value += dt;
-    [ball, ...cars].slice(0, u.uP.value.length).forEach((o, i) => u.uP.value[i].copy(o.position));
+    const list = [ball, ...cars];
+    for (let i = 0; i < u.uP.value.length; i++) {
+      if (list[i]) u.uP.value[i].copy(list[i].position);
+      else u.uP.value[i].set(0, -99, 0);
+    }
 
     this.heightLine.position.set(ball.position.x, 0.05, ball.position.z);
     this.heightLine.scale.y = Math.max(0.01, ball.position.y - 2);

@@ -77,25 +77,17 @@ export class ArenaIndicators {
     };
 
     this.ballShadow = makeShadow(ballRadius * 2.35, ballRadius * 2.35, 0.84);
-    this.blueShadow = makeShadow(2.55, 4.95, 0.88);
-    this.orangeShadow = makeShadow(2.55, 4.95, 0.88);
-
-    // 3. Subtle floating team chevron above opponent (and subtle cyan pip above player)
-    const chevGeo = new THREE.ConeGeometry(0.45, 0.72, 4);
-    chevGeo.rotateX(Math.PI);
-    this.orangeChevron = new THREE.Mesh(
-      chevGeo,
-      new THREE.MeshBasicMaterial({ color: '#ff6038', transparent: true, opacity: 0.88 }),
-    );
-    this.blueChevron = new THREE.Mesh(
-      chevGeo.clone(),
-      new THREE.MeshBasicMaterial({ color: '#4eb2ff', transparent: true, opacity: 0.7 }),
-    );
-    this.group.add(this.orangeChevron, this.blueChevron);
+    this._carShadows = [0, 1, 2, 3].map(() => makeShadow(2.55, 4.95, 0.88));
+    for (const s of this._carShadows) s.visible = false;
   }
 
-  update(ballPos, blueCar, orangeCar, dt = 0.016, elapsed = 0) {
+  update(ballPos, carsOrBlue, orangeCar, dt = 0.016, elapsed = 0) {
+    const cars = Array.isArray(carsOrBlue)
+      ? carsOrBlue
+      : [carsOrBlue, orangeCar].filter(Boolean);
+    const t = Array.isArray(carsOrBlue) ? (typeof orangeCar === 'number' ? orangeCar : elapsed) : elapsed;
     void dt;
+
     // Ball projection ring & shadow
     const ballHeight = Math.max(0, ballPos.y - this.ballRadius);
     const inAir = ballHeight > 0.35;
@@ -104,7 +96,7 @@ export class ArenaIndicators {
     this.ballRing.position.set(ballPos.x, 0.04, ballPos.z);
     this.ballInner.position.set(ballPos.x, 0.035, ballPos.z);
 
-    const pulse = 1 + Math.sin(elapsed * 6) * 0.02;
+    const pulse = 1 + Math.sin(t * 6) * 0.02;
     this.ballRing.scale.setScalar(Math.min(1.45, 1 + ballHeight * 0.03) * pulse);
     this._ringMat.opacity = Math.min(0.85, 0.35 + (inAir ? 0.35 : 0.05));
     const innerScale = Math.max(0.18, 1 - ballHeight / 20);
@@ -116,25 +108,23 @@ export class ArenaIndicators {
     this.ballShadow.scale.setScalar(bShadowS);
     this.ballShadow.material.opacity = Math.max(0.14, 0.74 - ballHeight * 0.035);
 
-    // Car contact shadows (follow XZ when near pitch, fade with height)
-    const updateCarShadow = (shadow, car, chev) => {
-      if (!car) return;
+    // Pooled ground contact shadows for up to 4 active cars
+    for (let i = 0; i < this._carShadows.length; i++) {
+      const shadow = this._carShadows[i];
+      const car = cars[i];
+      if (!car || car.mesh.position.y >= 14) {
+        shadow.visible = false;
+        continue;
+      }
+      shadow.visible = true;
       const p = car.mesh.position;
       const h = Math.max(0, p.y - 0.78);
       shadow.position.set(p.x, 0.024, p.z);
       const q = car.mesh.quaternion;
-      const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
-      shadow.rotation.y = yaw;
+      shadow.rotation.y = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
       shadow.scale.setScalar(Math.max(0.45, 1 - h / 16));
       shadow.material.opacity = Math.max(0.1, 0.88 - h * 0.07);
-      shadow.visible = p.y < 14;
-
-      chev.position.set(p.x, p.y + 2.45 + Math.sin(elapsed * 4) * 0.08, p.z);
-      chev.rotation.y = elapsed * 1.4;
-    };
-
-    updateCarShadow(this.blueShadow, blueCar, this.blueChevron);
-    updateCarShadow(this.orangeShadow, orangeCar, this.orangeChevron);
+    }
   }
 
   dispose() {

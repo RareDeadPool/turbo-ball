@@ -1,6 +1,34 @@
-# Agent Handoff — TurboBall (`v0.9.0` — Full 1v1 Game & Smart BotAI)
+# Agent Handoff — TurboBall (`v1.0.0` — Complete Single-Player Game)
 
-Rollback checkpoints: `checkpoint/pre-v13-full-game` (`6048faf`), `checkpoint/pre-v12-glacial-ice` (`b825f67`), `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+Rollback checkpoints: `checkpoint/pre-v14-complete-game` (`b9371f6`), `checkpoint/pre-v13-full-game` (`6048faf`), `checkpoint/pre-v12-glacial-ice` (`b825f67`), `checkpoint/pre-v11-gritty-pbr` (`3cd3398`), `checkpoint/pre-v10-v2` (`88e8368`), `checkpoint/pre-v09-vfx` (`2e4b896`), `checkpoint/pre-v08-photoreal` (`485d0c3`), `checkpoint/pre-v07-rl-graphics` (`fc5a749`), `checkpoint/pre-v05-dodge-flip` (`7ffe86b`), `checkpoint/pre-aaa-upgrade` (`b6dcaad`), `checkpoint/pre-metro-dome` (`65393fb`).
+
+## Complete Single-Player Release (`v1.0.0`)
+
+- **Modular Architecture Added (zero changes to Ice Charger model, Glacial Ice stadium, ball, post-processing, or core physics):**
+  - `src/utils/SaveManager.js` — safe `localStorage` persistence for career stats (`matchesPlayed`, `wins`, `losses`, `goals`, `assists`, `saves`, `shots`, `fastestGoalKmh`), car visual accent presets (`Ice Cyan`, `Solar Orange`, `Crimson`, `Emerald`, `Volt Violet`), preferred team, and settings (`quality`, `volume`, `muted`, `cameraFov`, `ballCamToggle`, `showTelemetry` default **OFF**).
+  - `src/game/GameStateManager.js` — strict FSM: `MAIN_MENU`, `PRE_KICKOFF`, `PLAYING`, `GOAL_SCORED`, `OVERTIME`, `MATCH_END`, `PAUSED`.
+  - `src/game/SpawnFormations.js` — mirrored 1v1, staggered 2v2 (rotating striker/goalie slots across kickoffs), and Freeplay spawns + showcase spawn + bot roster names (`VIPER`, `FROST`, `TITAN`, `GHOST`, `APEX`).
+  - `src/ai/TeamAIController.js` — dynamic ~250 ms role assignment (`STRIKER` vs `SUPPORT/GOALIE`, yielding `STRIKER` to closer human player), kickoff rush/back-car coordination, teammate anti-clumping separation steering, >0.8 s wall/post recovery, boost-pad seeking (<25%), and 3 difficulty tiers (`rookie`, `pro`, `allstar`).
+  - `src/game/MatchManager.js` — multi-car lifecycle & per-car stats (`Score | Goals | Assists | Saves | Shots | First Touch | MVP`), authentic **zero-second rule** at `0:00` (waits until ball hits the floor before `OVERTIME` or `MATCH_END`), `0.785` sim-s goal timer (`~2.8 s` real time at `0.28×` slow-mo), and Freeplay mode (infinite boost, no clock).
+  - `src/ui/MenuSystem.js` — live 3D Main Menu left sidebar (`PLAY` setup drawer, `TRAINING / FREEPLAY`, `CAREER STATS`, `SETTINGS`, `CONTROLS`), `PAUSED` menu, and Post-Match Victory/Defeat/Overtime Victory summary with MVP badge & complete stat table.
+  - `src/ui/HUDController.js` — default-hidden `F3`/Settings telemetry box, top-right fading Event Feed Popups, floating 3D-projected HTML bot nameplates (`[BOT] VIPER`, `[BOT] FROST`, `[BOT] TITAN`), Hold `TAB` live scoreboard, off-screen Ball Indicator Arrow when Ball Cam is OFF, Freeplay corner hotkeys (`R / F / G`), radial Boost Gauge, and `BALL CAM` pill.
+- **Reusable Car Factory & Zero-Leak Cleanup (`src/core/Game.js`, `src/vehicles/Car.js`, `src/audio/AudioManager.js`, `src/input/InputManager.js`, `src/effects/ArenaIndicators.js`, `src/vfx/ArenaVFX.js`):**
+  - `spawnCar` / `clearCars` dynamically creates/despawns 1 (Freeplay/Showcase), 2 (1v1), or 4 (2v2) cars, removing Rapier rigid bodies + collider metadata handles, disposing unique Three.js geometries/materials, per-car boost trails, bot nameplates, and AI state.
+  - Live `MAIN_MENU` showcase parks the player's Ice Charger on center ice with idle rumble & real-time accent swatch swapping (`car.setAccentColor(hex)` without modifying `IceChargerModel.js`).
+  - `ArenaIndicators` pools 4 ground contact shadows; `ArenaVFX` tracks `uP[5]` (ball + up to 4 cars); `AudioManager` adds `unlock()` + `setVolume()` + `setMuted()`; `InputManager` prevents default on `Tab`.
+
+## Verification Results (`v1.0.0`)
+
+- **`npm run build`:** Passed cleanly in `504 ms` (`62` modules, zero errors/warnings).
+- **Protected-files check (`git diff`):** Zero modifications to `IceChargerModel.js`, `TextureFactory.js`, `Stadium.js`, `Materials.js`, `ArenaShell.js`, `ArenaStructures.js`, `Lighting.js`, `Atmosphere.js`, `Ball.js`, `BallModel.js`, `PostProcessing.js`, `src/physics/*`, or `CarController.js`.
+- **Full 2v2 Lifecycle & Zero-Leak Audit (Node ESM + Rapier):**
+  - `kickoffRotatesPlayer: true`, `blueRoles: "striker,support"`, `orangeRoles: "striker,support"`
+  - `lifecycle`: `PRE_KICKOFF` → `PLAYING` → `PAUSED` (resumed) → `zeroSecondHeld: true` → `enteredOvertime: true` (`"+0:01"`) → `GOAL_SCORED` (`101 km/h`, `assistAwarded: true`) → `MATCH_END` (`mvp: "PLAYER"`)
+  - `freeplayClock: "FREEPLAY"`
+  - `leakCheck`: `baseWithSensors: 38`, `bodiesIn2v2: 42`, `bodiesAfterClear: 38`, `metaBaseline: 2`, `metaAfterClear: 2`, `bodiesZeroLeak: true`
+- **6-Second 4-Car 2v2 `ALL-STAR` Physics Simulation:** `touches: 4`, `finalBallPos: [-26.8, 10.8, 22.1]`, `rolesBlue: "striker,support"`, `rolesOrange: "striker,support"`, `REAL_2V2_PHYSICS_OK`.
+
+---
 
 ## Full 1v1 Game Flow & Smart BotAI (`v0.9.0`)
 

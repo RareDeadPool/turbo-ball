@@ -13,12 +13,15 @@ export class Car {
   constructor(
     physics,
     config,
-    { id = 'car-blue', team = 'blue', color = '#126be0', accentColor = '#4eb2ff', spawn, model = null },
+    { id = 'car-blue', name = 'PLAYER', isBot = false, team = 'blue', color = '#126be0', accentColor = '#4eb2ff', spawn, model = null },
   ) {
     this.physics = physics;
     this.config = config;
     this.id = id;
+    this.name = name;
+    this.isBot = isBot;
     this.team = team;
+    this.accentColor = accentColor;
     this.boost = config.boostStartAmount;
     this.grounded = false;
     this.justLanded = false;
@@ -100,6 +103,18 @@ export class Car {
       });
     }
     return new Car(physics, config, { ...options, model: loaded });
+  }
+
+  setAccentColor(hex) {
+    const prev = this.accentColor?.toLowerCase?.();
+    this.accentColor = hex;
+    for (const mat of this._ownedMaterials) {
+      if (!mat || !mat.isMaterial) continue;
+      if (mat.emissive && mat.color && prev && mat.color.getHexString() === prev.replace('#', '')) {
+        mat.color.set(hex);
+        mat.emissive.set(hex);
+      }
+    }
   }
 
   addBoost(amount) {
@@ -225,6 +240,19 @@ export class Car {
   }
 
   dispose() {
+    if (this.physics && this.collider) {
+      this.physics.entityMetadata?.delete(this.collider.handle);
+    }
+    if (this.physics && this.rigidBody) {
+      this.physics.removeBody(this.rigidBody);
+      this.rigidBody = null;
+      this.collider = null;
+    }
+    const geos = new Set();
+    this.mesh?.traverse((o) => {
+      if (o.geometry) geos.add(o.geometry);
+    });
+    for (const g of geos) g.dispose();
     for (const mat of this._ownedMaterials) mat?.dispose();
     this._ownedMaterials = [];
     this.mesh.removeFromParent();

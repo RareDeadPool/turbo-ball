@@ -7,6 +7,7 @@ export class AudioManager {
     this.ctx = null;
     this.masterGain = null;
     this.muted = false;
+    this.volume = 0.75;
     this._engineOsc = null;
     this._engineGain = null;
     this._boostGain = null;
@@ -20,12 +21,28 @@ export class AudioManager {
     }
   }
 
-  toggleMute() {
-    this.muted = !this.muted;
+  unlock() {
+    this._onGesture();
+  }
+
+  setVolume(val) {
+    this.volume = Math.max(0, Math.min(1, Number(val) || 0));
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.35, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.48, this.ctx.currentTime, 0.04);
+    }
+    return this.volume;
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.48, this.ctx.currentTime, 0.04);
     }
     return this.muted;
+  }
+
+  toggleMute() {
+    return this.setMuted(!this.muted);
   }
 
   updateVehicle({ speed = 0, isBoosting = false, lateralSlip = 0, grounded = false }) {
@@ -135,7 +152,7 @@ export class AudioManager {
     this._unlocked = true;
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.muted ? 0 : 0.35;
+    this.masterGain.gain.value = this.muted ? 0 : this.volume * 0.48;
     this.masterGain.connect(this.ctx.destination);
 
     // Continuous engine oscillator
