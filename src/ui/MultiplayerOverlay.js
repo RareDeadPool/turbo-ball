@@ -1,11 +1,16 @@
 import { getCarMeta } from '../graphics/cars/CarRegistry.js';
 
+const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+const ICON_DBL_ARROW = '<svg viewBox="0 0 24 24"><path d="M6.41 6L5 7.41 9.58 12 5 16.59 6.41 18l6-6z"/><path d="M13 6l-1.41 1.41L16.17 12l-4.58 4.59L13 18l6-6z"/></svg>';
+
 /**
- * Stitch Frost League Multiplayer Hub Overlay:
- * Two clean tabs inside a single sharp skewed modal:
- * 1) ONLINE MATCH — Random players matchmaking queue (1v1 / 2v2 + live status + Fill With Bots shortcut)
- * 2) PARTY — Private room with friends (Create party, 6-char shareable code, ?party=CODE invite link,
- *    Blue/Orange team split, Ready check, Host settings & Kick)
+ * Smoked-Glass Motorsport Multiplayer Hub faithful to turboball_multiplayer_hub.html:
+ * - Consolidated header telemetry strip (ONLINE | N ONLINE | N MS | SRV)
+ * - Callsign input + Active Chassis telemetry bar
+ * - 2-column segmented switcher: RANDOM ONLINE | PARTY WITH FRIENDS
+ * - Live queue matchmaking (+ START WITH BOTS shortcut)
+ * - Private Party lobby with code broadcast strip, Blue/Orange rosters, host rules bar,
+ *   and footer READY / chamfered START MATCH » action bar
  */
 export class MultiplayerOverlay {
   constructor(rootEl, saveManager, mpClient, callbacks = {}) {
@@ -33,183 +38,207 @@ export class MultiplayerOverlay {
     this.el = document.createElement('div');
     this.el.className = 'mp-backdrop';
     this.el.innerHTML = `
-      <div class="mp-card">
-        <!-- HEADER -->
+      <section class="mp-card smoked-glass carbon-micro chamfer-tr" aria-label="Multiplayer Hub">
+
+        <!-- 1. MODAL BROADCAST HEADER -->
         <header class="mp-head">
           <div class="mp-head-left">
-            <div class="st-stripes" aria-hidden="true"><i></i><b></b></div>
+            <span class="mp-accent-bar" aria-hidden="true"></span>
             <h2>MULTIPLAYER <span>HUB</span></h2>
           </div>
+
           <div class="mp-head-right">
-            <div class="mp-live-pill" id="mp-conn-pill">
-              <span class="mp-dot"></span>
-              <span id="mp-conn-text">OFFLINE</span>
+            <div class="mp-telemetry-strip">
+              <span class="mp-live-status" id="mp-conn-pill">
+                <i class="mp-dot"></i>
+                <span id="mp-conn-text">OFFLINE</span>
+              </span>
+              <span class="mp-t-sep"></span>
+              <span class="mp-t-item" id="mp-online-count">0 ONLINE</span>
+              <span class="mp-t-sep"></span>
+              <span class="mp-t-item is-cyan" id="mp-ping-text">-- MS</span>
+              <span class="mp-t-sep"></span>
+              <button type="button" class="mp-srv-btn" id="mp-btn-server" title="Configure Server URL">SRV</button>
             </div>
-            <div class="mp-stat-mini" id="mp-online-count">0 ONLINE</div>
-            <div class="mp-stat-mini" id="mp-ping-text">-- MS</div>
-            <button type="button" class="vl-icon-btn" id="mp-btn-server" title="Server URL">SRV</button>
-            <button type="button" class="vl-icon-btn" id="mp-btn-close" title="Close">✕</button>
+            <button type="button" class="mp-close-btn" id="mp-btn-close" aria-label="Close Multiplayer Hub" title="Close">${ICON_CLOSE}</button>
           </div>
         </header>
 
-        <!-- PROFILE + OPTIONAL SERVER BAR -->
+        <!-- 2. DRIVER CALLSIGN & ACTIVE CHASSIS BAR -->
         <div class="mp-profile-bar">
-          <label class="mp-input-wrap">
-            <span>CALLSIGN</span>
-            <input type="text" id="mp-name-input" maxlength="14" placeholder="YOUR NAME" />
-          </label>
-          <div class="mp-active-car" id="mp-car-badge">CHASSIS: TERMINATOR</div>
-          <div class="mp-server-row" id="mp-server-row" style="display:none">
-            <input type="text" id="mp-server-input" placeholder="Default: current host /ws (or wss://your-server/ws)" />
-            <button type="button" class="st-chip is-active" id="mp-server-connect"><span class="unskew">CONNECT</span></button>
+          <div class="mp-profile-left">
+            <label class="mp-callsign-wrap">
+              <span>CALLSIGN</span>
+              <input type="text" id="mp-name-input" maxlength="14" placeholder="PLAYER" />
+            </label>
+            <span class="mp-p-sep"></span>
+            <div class="mp-chassis-wrap">
+              <span>ACTIVE CHASSIS</span>
+              <strong id="mp-car-badge">TERMINATOR</strong>
+            </div>
           </div>
+          <span class="mp-nat-tag">NAT: OPEN // CROSSPLAY READY</span>
         </div>
 
-        <!-- TWO-PART TABS -->
-        <nav class="mp-tabs">
-          <button type="button" class="mp-tab is-active" data-mp-tab="online">
-            <span class="unskew">RANDOM ONLINE</span>
-          </button>
-          <button type="button" class="mp-tab" data-mp-tab="party">
-            <span class="unskew">PARTY WITH FRIENDS</span>
-          </button>
+        <div class="mp-server-row" id="mp-server-row" style="display:none">
+          <input type="text" id="mp-server-input" placeholder="Default: current host /ws (or wss://your-server/ws)" />
+          <button type="button" class="mp-mini-btn is-solid" id="mp-server-connect">CONNECT</button>
+        </div>
+
+        <!-- 3. 2-COLUMN SEGMENTED HUB SWITCHER -->
+        <nav class="mp-tabs" role="tablist">
+          <button type="button" role="tab" class="mp-tab is-active" data-mp-tab="online">RANDOM ONLINE</button>
+          <button type="button" role="tab" class="mp-tab" data-mp-tab="party">PARTY WITH FRIENDS</button>
         </nav>
 
         <div class="mp-error" id="mp-error" role="alert"></div>
 
-        <!-- PART 1: RANDOM ONLINE MATCHMAKING -->
-        <section class="mp-pane" data-mp-pane="online">
-          <div id="mp-queue-idle">
-            <div class="mp-mode-grid">
-              <button type="button" class="mp-mode-card" data-q-mode="1v1">
-                <div class="mp-mc-top">
-                  <span class="mp-mc-tag">DUEL</span>
-                  <span class="mp-mc-q" id="mp-q-count-1v1">0 IN QUEUE</span>
-                </div>
-                <h3>1V1 ONLINE</h3>
-                <p>First to 2 players launches instantly · 3:00 regulation · Overtime golden goal</p>
-              </button>
+        <!-- 4. MAIN LOBBY BODY -->
+        <div class="mp-body">
 
-              <button type="button" class="mp-mode-card is-active" data-q-mode="2v2">
-                <div class="mp-mc-top">
-                  <span class="mp-mc-tag is-hot">TEAM</span>
-                  <span class="mp-mc-q" id="mp-q-count-2v2">0 IN QUEUE</span>
-                </div>
-                <h3>2V2 DOUBLES</h3>
-                <p>Matched into Blue vs Orange teams · Strict team colors · 3:00 regulation</p>
-              </button>
-            </div>
-            <div class="mp-cta-row">
-              <button type="button" class="mp-cta-primary" id="mp-btn-find">
-                <span class="unskew">FIND MATCH</span>
-              </button>
-            </div>
-          </div>
+          <!-- PART 1: RANDOM ONLINE MATCHMAKING -->
+          <section data-mp-pane="online">
+            <div id="mp-queue-idle">
+              <div class="mp-mode-grid">
+                <button type="button" class="mp-mode-card" data-q-mode="1v1">
+                  <div class="mp-mc-top">
+                    <span class="mp-mc-tag">DUEL</span>
+                    <span class="mp-mc-q" id="mp-q-count-1v1">0 IN QUEUE</span>
+                  </div>
+                  <h3>1V1 ONLINE</h3>
+                  <p>First to 2 players launches immediately · 3:00 regulation · Overtime golden goal.</p>
+                </button>
 
-          <div id="mp-queue-searching" class="mp-searching" style="display:none">
-            <div class="mp-radar-bar"><i></i></div>
-            <div class="mp-search-title" id="mp-search-title">SEARCHING 2V2 ONLINE...</div>
-            <div class="mp-search-meta" id="mp-search-meta">0:00 · 1 / 4 PLAYERS</div>
-            <div class="mp-cta-row">
-              <button type="button" class="mp-cta-sec" id="mp-btn-cancel-q">
-                <span class="unskew">CANCEL</span>
-              </button>
-              <button type="button" class="mp-cta-primary" id="mp-btn-fill-q">
-                <span class="unskew">START WITH BOTS</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <!-- PART 2: PARTY WITH FRIENDS -->
-        <section class="mp-pane" data-mp-pane="party" style="display:none">
-          <!-- No party yet: Create or Join -->
-          <div id="mp-party-entry" class="mp-party-entry">
-            <div class="mp-party-box">
-              <h3>HOST A PARTY</h3>
-              <p>Create a private room with a shareable 6-letter code &amp; invite link for friends.</p>
-              <button type="button" class="mp-cta-primary" id="mp-btn-create-party">
-                <span class="unskew">CREATE PARTY</span>
-              </button>
-            </div>
-            <div class="mp-party-box">
-              <h3>JOIN BY CODE</h3>
-              <p>Enter your friend's party code (or open their invite link directly).</p>
-              <div class="mp-join-row">
-                <input type="text" id="mp-join-code" maxlength="9" placeholder="K7M4XP" />
-                <button type="button" class="mp-cta-sec" id="mp-btn-join-party">
-                  <span class="unskew">JOIN</span>
+                <button type="button" class="mp-mode-card is-active" data-q-mode="2v2">
+                  <div class="mp-mc-top">
+                    <span class="mp-mc-tag is-hot">TEAM</span>
+                    <span class="mp-mc-q" id="mp-q-count-2v2">0 IN QUEUE</span>
+                  </div>
+                  <h3>2V2 DOUBLES</h3>
+                  <p>Balanced Blue vs Orange teams · Strict team colors · 3:00 regulation.</p>
+                </button>
+              </div>
+              <div class="mp-cta-row">
+                <button type="button" class="tb-play-cta chamfer-cta cta-sheen mp-find-btn" id="mp-btn-find">
+                  <span>FIND MATCH</span>
+                  ${ICON_DBL_ARROW}
                 </button>
               </div>
             </div>
-          </div>
 
-          <!-- Active party lobby -->
-          <div id="mp-party-lobby" style="display:none">
-            <div class="mp-code-bar">
-              <div>
-                <span class="mp-code-k">PARTY CODE</span>
-                <strong class="mp-code-v" id="mp-party-code">------</strong>
+            <div id="mp-queue-searching" class="mp-searching" style="display:none">
+              <div class="mp-radar-bar"><i></i></div>
+              <div class="mp-search-title" id="mp-search-title">SEARCHING 2V2 ONLINE...</div>
+              <div class="mp-search-meta" id="mp-search-meta">0:00 · 1 / 4 PLAYERS</div>
+              <div class="mp-cta-row is-center">
+                <button type="button" class="mp-ghost-btn" id="mp-btn-cancel-q">CANCEL</button>
+                <button type="button" class="tb-play-cta chamfer-cta cta-sheen mp-find-btn" id="mp-btn-fill-q">
+                  <span>START WITH BOTS</span>
+                  ${ICON_DBL_ARROW}
+                </button>
               </div>
-              <div class="mp-code-actions">
-                <button type="button" class="st-chip" id="mp-btn-copy-code"><span class="unskew">COPY CODE</span></button>
-                <button type="button" class="st-chip is-active" id="mp-btn-copy-link"><span class="unskew">COPY INVITE LINK</span></button>
-                <button type="button" class="st-chip mp-chip-danger" id="mp-btn-leave-party"><span class="unskew">LEAVE</span></button>
+            </div>
+          </section>
+
+          <!-- PART 2: PARTY WITH FRIENDS -->
+          <section data-mp-pane="party" style="display:none">
+            <!-- Entry: Create or Join -->
+            <div id="mp-party-entry" class="mp-party-entry">
+              <div class="mp-party-box">
+                <div>
+                  <h3>HOST A PARTY</h3>
+                  <p>Create a private room with a shareable 6-letter code and direct invite link for friends.</p>
+                </div>
+                <button type="button" class="tb-play-cta chamfer-cta cta-sheen mp-create-btn" id="mp-btn-create-party">
+                  <span>CREATE PARTY</span>
+                  ${ICON_DBL_ARROW}
+                </button>
+              </div>
+
+              <div class="mp-party-box">
+                <div>
+                  <h3>JOIN BY CODE</h3>
+                  <p>Enter your friend's party code (or open their ?party=CODE invite link directly).</p>
+                </div>
+                <div class="mp-join-row">
+                  <input type="text" id="mp-join-code" maxlength="9" placeholder="X4VRLK" />
+                  <button type="button" class="mp-mini-btn is-solid mp-join-btn" id="mp-btn-join-party">JOIN</button>
+                </div>
               </div>
             </div>
 
-            <div class="mp-teams-grid">
-              <div class="mp-team-col is-blue">
-                <div class="mp-team-head">
-                  <span>BLUE TEAM</span>
-                  <button type="button" class="st-chip" id="mp-btn-join-blue"><span class="unskew">SWITCH</span></button>
+            <!-- Active Party Lobby -->
+            <div id="mp-party-lobby" style="display:none">
+              <!-- Party Code Broadcast Strip -->
+              <div class="mp-code-strip">
+                <div class="mp-code-meta">
+                  <span>PARTY CODE</span>
+                  <strong id="mp-party-code">------</strong>
                 </div>
-                <div id="mp-team-blue-list" class="mp-member-list"></div>
+                <div class="mp-code-actions">
+                  <button type="button" class="mp-mini-btn" id="mp-btn-copy-code">COPY CODE</button>
+                  <button type="button" class="mp-mini-btn is-solid" id="mp-btn-copy-link">COPY INVITE LINK</button>
+                  <button type="button" class="mp-mini-btn is-leave" id="mp-btn-leave-party">LEAVE</button>
+                </div>
               </div>
 
-              <div class="mp-team-col is-orange">
-                <div class="mp-team-head">
-                  <span>ORANGE TEAM</span>
-                  <button type="button" class="st-chip team-orange" id="mp-btn-join-orange"><span class="unskew">SWITCH</span></button>
+              <!-- 2-Column Team Roster Grid -->
+              <div class="mp-teams-grid">
+                <section class="mp-team-col is-blue" aria-label="Blue Team Roster">
+                  <header class="mp-team-head">
+                    <div class="mp-team-title"><i class="mp-sq is-blue"></i><span>BLUE TEAM</span></div>
+                    <button type="button" class="mp-switch-btn is-blue" id="mp-btn-join-blue">SWITCH</button>
+                  </header>
+                  <div id="mp-team-blue-list" class="mp-member-list"></div>
+                </section>
+
+                <section class="mp-team-col is-orange" aria-label="Orange Team Roster">
+                  <header class="mp-team-head">
+                    <div class="mp-team-title"><i class="mp-sq is-orange"></i><span>ORANGE TEAM</span></div>
+                    <button type="button" class="mp-switch-btn is-orange" id="mp-btn-join-orange">SWITCH</button>
+                  </header>
+                  <div id="mp-team-orange-list" class="mp-member-list"></div>
+                </section>
+              </div>
+
+              <!-- Match Rules & Bot Configuration Bar -->
+              <div class="mp-rules-bar" id="mp-host-settings">
+                <div class="mp-rule-grp">
+                  <span>MODE</span>
+                  <button type="button" class="mp-cfg-btn" data-p-mode="1v1">1V1</button>
+                  <button type="button" class="mp-cfg-btn" data-p-mode="2v2">2V2</button>
                 </div>
-                <div id="mp-team-orange-list" class="mp-member-list"></div>
+                <div class="mp-rule-grp">
+                  <span>TIME</span>
+                  <button type="button" class="mp-cfg-btn" data-p-dur="120">2:00</button>
+                  <button type="button" class="mp-cfg-btn" data-p-dur="180">3:00</button>
+                  <button type="button" class="mp-cfg-btn" data-p-dur="300">5:00</button>
+                </div>
+                <div class="mp-rule-grp">
+                  <span>BOTS</span>
+                  <button type="button" class="mp-fill-btn" id="mp-btn-fillbots">FILL: ON</button>
+                  <div class="mp-diff-wrap" id="mp-diff-wrap">
+                    <button type="button" class="mp-cfg-btn" data-p-diff="rookie">RK</button>
+                    <button type="button" class="mp-cfg-btn" data-p-diff="pro">PRO</button>
+                    <button type="button" class="mp-cfg-btn" data-p-diff="allstar">AS</button>
+                  </div>
+                </div>
               </div>
             </div>
+          </section>
+        </div>
 
-            <div class="mp-party-footer">
-              <div class="mp-host-settings" id="mp-host-settings">
-                <div class="st-cfg-group">
-                  <span class="st-cfg-label">MODE</span>
-                  <button type="button" class="st-chip" data-p-mode="1v1"><span class="unskew">1V1</span></button>
-                  <button type="button" class="st-chip" data-p-mode="2v2"><span class="unskew">2V2</span></button>
-                </div>
-                <div class="st-cfg-group">
-                  <span class="st-cfg-label">TIME</span>
-                  <button type="button" class="st-chip" data-p-dur="120"><span class="unskew">2:00</span></button>
-                  <button type="button" class="st-chip" data-p-dur="180"><span class="unskew">3:00</span></button>
-                  <button type="button" class="st-chip" data-p-dur="300"><span class="unskew">5:00</span></button>
-                </div>
-                <div class="st-cfg-group">
-                  <span class="st-cfg-label">BOTS</span>
-                  <button type="button" class="st-chip" id="mp-btn-fillbots"><span class="unskew">FILL: ON</span></button>
-                </div>
-                <div class="st-cfg-group" id="mp-diff-wrap">
-                  <button type="button" class="st-chip" data-p-diff="rookie"><span class="unskew">RK</span></button>
-                  <button type="button" class="st-chip" data-p-diff="pro"><span class="unskew">PRO</span></button>
-                  <button type="button" class="st-chip" data-p-diff="allstar"><span class="unskew">AS</span></button>
-                </div>
-              </div>
-
-              <div class="mp-party-actions">
-                <button type="button" class="mp-cta-sec" id="mp-btn-ready"><span class="unskew">READY</span></button>
-                <button type="button" class="mp-cta-primary" id="mp-btn-start-party"><span class="unskew">START MATCH</span></button>
-              </div>
-            </div>
-          </div>
-        </section>
+        <!-- 5. FOOTER ACTION BAR (Visible when inside an active party) -->
+        <footer class="mp-footer-bar" id="mp-party-footer" style="display:none">
+          <button type="button" class="mp-ready-btn" id="mp-btn-ready">READY</button>
+          <button type="button" class="tb-play-cta chamfer-cta cta-sheen mp-start-btn" id="mp-btn-start-party">
+            <span>START MATCH</span>
+            ${ICON_DBL_ARROW}
+          </button>
+        </footer>
 
         <div class="mp-toast" id="mp-toast"></div>
-      </div>
+      </section>
     `;
 
     // Wire inputs & actions
@@ -296,13 +325,13 @@ export class MultiplayerOverlay {
     this.el.querySelector('#mp-btn-copy-code').addEventListener('click', () => {
       if (!this.party?.code) return;
       navigator.clipboard?.writeText(this.party.code).catch(() => {});
-      this._showToast(`Copied code: ${this.party.code}`);
+      this._showToast(`COPIED CODE: ${this.party.code}`);
     });
     this.el.querySelector('#mp-btn-copy-link').addEventListener('click', () => {
       if (!this.party?.code) return;
       const link = `${window.location.origin}${window.location.pathname}?party=${this.party.code}`;
       navigator.clipboard?.writeText(link).catch(() => {});
-      this._showToast('Invite link copied!');
+      this._showToast('INVITE LINK COPIED');
     });
     this.el.querySelector('#mp-btn-leave-party').addEventListener('click', () => this.mp.leaveParty());
     this.el.querySelector('#mp-btn-join-blue').addEventListener('click', () => this.mp.setTeam('blue'));
@@ -370,7 +399,7 @@ export class MultiplayerOverlay {
     const carId = this.save.selectedCarId;
     const loadout = this.save.getCarLoadout(carId);
     const name = this.save.settings.playerName || 'ADITYA';
-    return { name, carId, accentColor: loadout.accentColor || '#00e5ff' };
+    return { name, carId, accentColor: loadout.accentColor || '#38bdf8' };
   }
 
   async _connectAndSyncProfile() {
@@ -414,12 +443,16 @@ export class MultiplayerOverlay {
     for (const p of this.el.querySelectorAll('[data-mp-pane]')) {
       p.style.display = p.dataset.mpPane === this.activeTab ? 'block' : 'none';
     }
+    const footer = this.el.querySelector('#mp-party-footer');
+    if (footer) {
+      footer.style.display = this.activeTab === 'party' && this.party ? 'flex' : 'none';
+    }
   }
 
   refreshActiveCar() {
     const meta = getCarMeta(this.save.selectedCarId);
     const badge = this.el.querySelector('#mp-car-badge');
-    if (badge) badge.textContent = `CHASSIS: ${meta.name}`;
+    if (badge) badge.textContent = meta.name;
   }
 
   _renderQueue() {
@@ -457,13 +490,16 @@ export class MultiplayerOverlay {
   _renderParty() {
     const entry = this.el.querySelector('#mp-party-entry');
     const lobby = this.el.querySelector('#mp-party-lobby');
+    const footer = this.el.querySelector('#mp-party-footer');
     if (!this.party) {
       entry.style.display = 'grid';
       lobby.style.display = 'none';
+      footer.style.display = 'none';
       return;
     }
     entry.style.display = 'none';
     lobby.style.display = 'block';
+    footer.style.display = this.activeTab === 'party' ? 'flex' : 'none';
 
     const p = this.party;
     const isHost = p.hostId === this.mp.clientId;
@@ -476,15 +512,18 @@ export class MultiplayerOverlay {
       const members = p.members.filter((m) => m.team === team);
       const rows = [];
       for (const m of members) {
-        const carName = getCarMeta(m.carId).name;
+        const meta = getCarMeta(m.carId);
         const kickBtn = isHost && m.id !== this.mp.clientId
           ? `<button type="button" class="mp-kick" data-kick="${m.id}" title="Kick">✕</button>`
           : '';
         rows.push(`
-          <div class="mp-member${m.id === this.mp.clientId ? ' is-self' : ''}">
+          <div class="mp-member is-${team}${m.id === this.mp.clientId ? ' is-self' : ''}">
             <div class="mp-m-info">
-              <strong>${m.name}${m.isHost ? ' <em>HOST</em>' : ''}</strong>
-              <span>${carName}</span>
+              <div class="mp-m-name-row">
+                <strong>${m.name}</strong>
+                ${m.isHost ? '<em>HOST</em>' : ''}
+              </div>
+              <span>${meta.name} // ${meta.classLabel.toUpperCase()}</span>
             </div>
             <div class="mp-m-right">
               <span class="mp-ready-badge${m.ready ? ' is-ready' : ''}">${m.ready ? 'READY' : 'WAIT'}</span>
@@ -520,12 +559,12 @@ export class MultiplayerOverlay {
     }
     const fillBtn = this.el.querySelector('#mp-btn-fillbots');
     fillBtn.classList.toggle('is-active', Boolean(p.fillBots));
-    fillBtn.querySelector('.unskew').textContent = `FILL: ${p.fillBots ? 'ON' : 'OFF'}`;
+    fillBtn.textContent = `FILL: ${p.fillBots ? 'ON' : 'OFF'}`;
     this.el.querySelector('#mp-diff-wrap').style.display = p.fillBots ? 'flex' : 'none';
 
     const readyBtn = this.el.querySelector('#mp-btn-ready');
-    readyBtn.querySelector('.unskew').textContent = me?.ready ? 'UNREADY' : 'READY';
-    readyBtn.classList.toggle('is-active', Boolean(me?.ready));
+    readyBtn.textContent = me?.ready ? 'READY ✓' : 'READY';
+    readyBtn.classList.toggle('is-ready', Boolean(me?.ready));
 
     const startBtn = this.el.querySelector('#mp-btn-start-party');
     startBtn.style.display = isHost ? 'inline-flex' : 'none';
