@@ -112,9 +112,9 @@ export class HUDController {
       '<svg viewBox="0 0 128 128" class="boost-svg" aria-hidden="true">' +
       '<defs>' +
       '<linearGradient id="tbBoostGrad" x1="0%" y1="100%" x2="100%" y2="0%">' +
-      '<stop offset="0%" stop-color="#ff6b00"/>' +
-      '<stop offset="55%" stop-color="#ffd000"/>' +
-      '<stop offset="100%" stop-color="#00e5ff"/>' +
+      '<stop offset="0%" stop-color="#FF6D00"/>' +
+      '<stop offset="65%" stop-color="#FF4655"/>' +
+      '<stop offset="100%" stop-color="#ECE8E1"/>' +
       '</linearGradient>' +
       '</defs>' +
       '<circle cx="64" cy="64" r="52" class="boost-ring-bg"/>' +

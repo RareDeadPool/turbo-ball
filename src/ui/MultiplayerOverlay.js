@@ -47,12 +47,8 @@ export class MultiplayerOverlay {
             </div>
             <div class="mp-stat-mini" id="mp-online-count">0 ONLINE</div>
             <div class="mp-stat-mini" id="mp-ping-text">-- MS</div>
-            <button type="button" class="st-icon-btn" id="mp-btn-server" title="Server URL">
-              <span class="unskew" style="font-family:var(--font-mono);font-size:11px;font-weight:700">SRV</span>
-            </button>
-            <button type="button" class="st-icon-btn" id="mp-btn-close" title="Close">
-              <span class="unskew" style="font-family:var(--font-mono);font-size:15px">✕</span>
-            </button>
+            <button type="button" class="vl-icon-btn" id="mp-btn-server" title="Server URL">SRV</button>
+            <button type="button" class="vl-icon-btn" id="mp-btn-close" title="Close">✕</button>
           </div>
         </header>
 
@@ -96,7 +92,7 @@ export class MultiplayerOverlay {
 
               <button type="button" class="mp-mode-card is-active" data-q-mode="2v2">
                 <div class="mp-mc-top">
-                  <span class="mp-mc-tag is-hot">POPULAR</span>
+                  <span class="mp-mc-tag is-hot">TEAM</span>
                   <span class="mp-mc-q" id="mp-q-count-2v2">0 IN QUEUE</span>
                 </div>
                 <h3>2V2 DOUBLES</h3>
