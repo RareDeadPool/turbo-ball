@@ -205,10 +205,15 @@ export class Game {
         initialTarget: CONFIG.camera.overviewTarget,
       });
       this.camera.attachOrbitControls(this.renderer.domElement);
-      this.chaseCamera = new GameCamera(this.camera.getCamera(), {
-        ...CONFIG.camera,
-        fov: this.save.settings.cameraFov ?? CONFIG.camera.fov,
-      });
+      this.chaseCamera = new GameCamera(
+        this.camera.getCamera(),
+        {
+          ...CONFIG.camera,
+          fov: this.save.settings.cameraFov ?? CONFIG.camera.fov,
+          mouseSensitivity: this.save.settings.mouseSensitivity ?? 1.0,
+        },
+        { onPointerLockChange: () => this._pushHudUpdate() },
+      );
       this.chaseCamera.attachMouseLook(this.renderer.domElement);
       this.renderer.attachPostProcessing(
         this.sceneManager.scene,
@@ -713,7 +718,7 @@ export class Game {
             this.supersonicTrailL?.clear();
             this.supersonicTrailR?.clear();
             this.skids?.clear();
-            this.chaseCamera?.reset();
+            this.chaseCamera?.reset(this.playerCar?.mesh.quaternion);
             break;
           default:
             break;
@@ -970,6 +975,9 @@ export class Game {
       this.camera.getCamera().fov = patch.cameraFov;
       this.camera.getCamera().updateProjectionMatrix();
     }
+    if (patch.mouseSensitivity !== undefined) {
+      this.chaseCamera?.setSensitivity(patch.mouseSensitivity);
+    }
     if (patch.showTelemetry !== undefined) {
       this.hud?.setTelemetryVisible(patch.showTelemetry);
     }
@@ -992,7 +1000,7 @@ export class Game {
     if (mode === 'orbit') this.camera?.setPose(CONFIG.camera.orbitPosition, CONFIG.camera.orbitTarget);
     if (this.chaseCamera) {
       this.chaseCamera.setMouseLookEnabled(this.fsm.isInMatch && this.fsm.state !== GAME_STATES.PAUSED && mode === 'chase');
-      this.chaseCamera.reset();
+      this.chaseCamera.reset(this.playerCar?.mesh.quaternion);
     }
     this._pushHudUpdate();
   }
@@ -1003,8 +1011,8 @@ export class Game {
   }
 
   toggleBallCam() {
-    if (!this.chaseCamera) return;
-    this.chaseCamera.setBallCam(!this.chaseCamera.ballCam);
+    // Ball Cam / Car Cam removed — V now smoothly recenters the mouse camera behind the car
+    this.chaseCamera?.recenterBehindCar(this.playerCar?.mesh.quaternion);
     this._pushHudUpdate();
   }
 
@@ -1205,7 +1213,7 @@ export class Game {
     this._trailFast = false;
     this._aberration = 0;
     this.renderer?.postProcessing?.setAberration(0);
-    this.chaseCamera?.reset();
+    this.chaseCamera?.reset(this.playerCar?.mesh.quaternion);
   }
 
   _fixedUpdate(fixedDt) {
@@ -1346,7 +1354,7 @@ export class Game {
         }
       }
       if (this.input.wasActionJustPressed('toggleCamera')) this.cycleCameraMode();
-      if (this.input.wasActionJustPressed('toggleBallCam') && this.save.settings.ballCamToggle) {
+      if (this.input.wasActionJustPressed('toggleBallCam')) {
         this.toggleBallCam();
       }
       if (this.input.wasActionJustPressed('cycleQuality')) this.cycleQuality();
@@ -1362,11 +1370,6 @@ export class Game {
       }
     }
     this.input.clearTransitions();
-
-    // Hold-mode Ball Cam support
-    if (!this.save.settings.ballCamToggle && this.fsm.isInMatch) {
-      this.chaseCamera.setBallCam(this.input.isActionDown('toggleBallCam'));
-    }
 
     // Hold TAB live scoreboard
     const showTab = this.fsm.isInMatch && this.fsm.state !== GAME_STATES.MAIN_MENU && this.fsm.state !== GAME_STATES.MATCH_END && this.input.isActionDown('scoreboard');
@@ -1554,7 +1557,7 @@ export class Game {
         this.playerEntry?.id ?? null,
         this.isMultiplayer,
       );
-      this.hud?.updateBallArrow(!this.chaseCamera.ballCam && st !== GAME_STATES.GOAL_SCORED, this.ball.mesh.position, cam, width, height, this._projVec);
+      this.hud?.updateBallArrow(st !== GAME_STATES.GOAL_SCORED, this.ball.mesh.position, cam, width, height, this._projVec);
     }
 
     this._fpsFrameAccumulator += 1;
@@ -1629,7 +1632,7 @@ export class Game {
       drawCalls: this.renderer?.instance.info.render.calls ?? 0,
       cameraMode:
         this._cameraMode === 'chase'
-          ? this.chaseCamera?.ballCam ? 'Chase (Ball)' : 'Chase (Car)'
+          ? this.chaseCamera?.pointerLocked ? 'Mouse POV · LOCKED' : 'Mouse POV'
           : this._cameraMode === 'overview' ? 'Overview' : 'Orbit',
     });
   }

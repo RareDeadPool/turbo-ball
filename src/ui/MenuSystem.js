@@ -470,8 +470,9 @@ export class MenuSystem {
             <div class="tb-label">CAMERA FOV <b id="tb-fov-read">62°</b></div>
             <input type="range" id="tb-fov-slider" min="52" max="78" step="1" class="tb-slider" />
           </div>
-          <div class="tb-field tb-row-check">
-            <label><input type="checkbox" id="tb-ballcam-style" /> Ball Cam Toggle Mode (uncheck = hold V)</label>
+          <div class="tb-field">
+            <div class="tb-label">MOUSE SENSITIVITY <b id="tb-sens-read">1.0×</b></div>
+            <input type="range" id="tb-sens-slider" min="30" max="200" step="5" class="tb-slider" />
           </div>
           <div class="tb-field tb-row-check">
             <label><input type="checkbox" id="tb-telemetry-check" /> Show Debug Telemetry (FPS / Draws • F3)</label>
@@ -489,9 +490,9 @@ export class MenuSystem {
             <div><kbd>Space</kbd><span>Jump (2nd press airborne = Dodge Flip)</span></div>
             <div><kbd>Ctrl / X</kbd><span>Powerslide / Drift</span></div>
             <div><kbd>Q / Z</kbd><span>Air Roll Left / Right</span></div>
-            <div><kbd>V</kbd><span>Ball Cam / Car Cam</span></div>
-            <div><kbd>C</kbd><span>Cycle Camera (Chase / Overview / Orbit)</span></div>
-            <div><kbd>Mouse</kbd><span>Drag to Orbit • Wheel to Zoom</span></div>
+            <div><kbd>V</kbd><span>Recenter Camera Behind Car</span></div>
+            <div><kbd>C</kbd><span>Cycle Camera (Mouse POV / Overview / Orbit)</span></div>
+            <div><kbd>Click / Mouse</kbd><span>Lock Mouse POV • Wheel to Zoom</span></div>
             <div><kbd>Tab</kbd><span>Hold for Live Scoreboard</span></div>
             <div><kbd>Esc</kbd><span>Pause Menu</span></div>
             <div><kbd>P / M / F3</kbd><span>Quality / Mute / Debug Telemetry</span></div>
@@ -540,10 +541,11 @@ export class MenuSystem {
       this.save.updateSettings({ cameraFov });
       this.cb.onSettingsChange({ cameraFov });
     });
-    this.modalEl.querySelector('#tb-ballcam-style').addEventListener('change', (e) => {
-      const ballCamToggle = Boolean(e.target.checked);
-      this.save.updateSettings({ ballCamToggle });
-      this.cb.onSettingsChange({ ballCamToggle });
+    this.modalEl.querySelector('#tb-sens-slider').addEventListener('input', (e) => {
+      const mouseSensitivity = Number(e.target.value) / 100;
+      this.modalEl.querySelector('#tb-sens-read').textContent = `${mouseSensitivity.toFixed(2).replace(/\.?0+$/, '')}×`;
+      this.save.updateSettings({ mouseSensitivity });
+      this.cb.onSettingsChange({ mouseSensitivity });
     });
     this.modalEl.querySelector('#tb-telemetry-check').addEventListener('change', (e) => {
       const showTelemetry = Boolean(e.target.checked);
@@ -577,7 +579,7 @@ export class MenuSystem {
           <button type="button" class="tb-sec" id="tb-p-menu">MAIN MENU</button>
         </div>
         <div class="tb-mini-keys">
-          <b>WASD</b> Drive • <b>Shift</b> Boost • <b>Space ×2</b> Flip • <b>Ctrl/X</b> Drift • <b>V</b> Ball Cam • <b>Tab</b> Scoreboard
+          <b>WASD</b> Drive • <b>Shift</b> Boost • <b>Space ×2</b> Flip • <b>Ctrl/X</b> Drift • <b>Mouse</b> POV • <b>V</b> Recenter • <b>Tab</b> Scoreboard
         </div>
       </div>
     `;
@@ -702,7 +704,9 @@ export class MenuSystem {
     this.modalEl.querySelector('#tb-mute-check').checked = Boolean(s.muted);
     this.modalEl.querySelector('#tb-fov-slider').value = String(s.cameraFov);
     this.modalEl.querySelector('#tb-fov-read').textContent = `${s.cameraFov}°`;
-    this.modalEl.querySelector('#tb-ballcam-style').checked = Boolean(s.ballCamToggle);
+    const sensVal = Math.round((s.mouseSensitivity ?? 1.0) * 100);
+    this.modalEl.querySelector('#tb-sens-slider').value = String(sensVal);
+    this.modalEl.querySelector('#tb-sens-read').textContent = `${(sensVal / 100).toFixed(2).replace(/\.?0+$/, '')}×`;
     this.modalEl.querySelector('#tb-telemetry-check').checked = Boolean(s.showTelemetry);
 
     const muteBtn = this.menuEl.querySelector('#st-btn-mute');

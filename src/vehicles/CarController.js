@@ -190,8 +190,8 @@ export class CarController {
     const wantBoost = Boolean(controls.boost && this.car.boost > 0);
     const handbrake = Boolean(controls.handbrake);
 
-    // Smooth steering return-to-center interpolation.
-    const steerBlend = 1 - Math.exp(-12.5 * dt);
+    // Progressive steering interpolation (smooth fine taps, calm return-to-center).
+    const steerBlend = 1 - Math.exp((rawSteer === 0 ? -9.5 : -6.8) * dt);
     this.steerAngle += (rawSteer - this.steerAngle) * steerBlend;
     this.car.steerAngle = this.steerAngle;
 
@@ -316,16 +316,17 @@ export class CarController {
         true,
       );
 
-      // Speed-sensitive steering (reduced authority at high speed for realistic weight).
+      // Speed-sensitive non-linear steering (gentle small corrections, steady at high speed).
       const speedNorm = Math.min(1, speed / cfg.maxSpeed);
       const steerAuthority = 1 - (1 - cfg.highSpeedSteerFactor) * speedNorm;
+      const steerCurve = this.steerAngle * (0.55 + 0.45 * this.steerAngle * this.steerAngle);
       const alignErr = cross(carUp, n);
       const reverseFlip = vF < -1.2 ? -1 : 1;
-      const turnBlend = Math.min(1, 0.32 + speed / 9);
+      const turnBlend = Math.min(1, 0.28 + speed / 10);
       const yawRate =
-        -this.steerAngle * reverseFlip * cfg.steerRate * steerAuthority * (handbrake ? 1.45 : 1) * turnBlend;
+        -steerCurve * reverseFlip * cfg.steerRate * steerAuthority * (handbrake ? 1.22 : 1) * turnBlend;
 
-      const damp = Math.exp(-9.0 * dt);
+      const damp = Math.exp(-10.5 * dt);
       body.setAngvel(
         {
           x: ang.x * damp + alignErr.x * 14 * (1 - damp) + n.x * yawRate * (1 - damp * 0.5),
@@ -464,16 +465,16 @@ export class CarController {
         true,
       );
     } else {
-      // Normal airborne pitch / yaw / roll control.
+      // Normal airborne pitch / yaw / roll control (smoothed to prevent over-rotation).
       const airS = cfg.airControlStrength;
-      const airPitch = throttle * cfg.airTurnRate * 0.24 * airS;
-      const airYaw = -rawSteer * cfg.airTurnRate * 0.22 * airS;
-      const airRollRate = airRoll * cfg.airTurnRate * 0.32 * airS;
+      const airPitch = throttle * cfg.airTurnRate * 0.2 * airS;
+      const airYaw = -rawSteer * cfg.airTurnRate * 0.18 * airS;
+      const airRollRate = airRoll * cfg.airTurnRate * 0.26 * airS;
       body.setAngvel(
         {
-          x: ang.x * 0.93 + carRight.x * airPitch + carUp.x * airYaw + carForward.x * airRollRate,
-          y: ang.y * 0.93 + carRight.y * airPitch + carUp.y * airYaw + carForward.y * airRollRate,
-          z: ang.z * 0.93 + carRight.z * airPitch + carUp.z * airYaw + carForward.z * airRollRate,
+          x: ang.x * 0.89 + carRight.x * airPitch + carUp.x * airYaw + carForward.x * airRollRate,
+          y: ang.y * 0.89 + carRight.y * airPitch + carUp.y * airYaw + carForward.y * airRollRate,
+          z: ang.z * 0.89 + carRight.z * airPitch + carUp.z * airYaw + carForward.z * airRollRate,
         },
         true,
       );

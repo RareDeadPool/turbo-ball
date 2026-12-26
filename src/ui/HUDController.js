@@ -97,13 +97,14 @@ export class HUDController {
       </div>
     `;
 
-    // Bottom-left BALL CAM indicator
+    // Bottom-left Mouse POV status badge
     this._ballCamEl = document.createElement('div');
     this._ballCamEl.className = 'ballcam-badge';
     this._ballCamEl.innerHTML =
-      '<div class="ballcam-title"><span class="ballcam-dot"></span><span id="tb-cam-label">BALL CAM</span></div>' +
-      '<div class="ballcam-sub">PRESS <b>V</b> TO TOGGLE</div>';
+      '<div class="ballcam-title"><span class="ballcam-dot"></span><span id="tb-cam-label">MOUSE POV</span></div>' +
+      '<div class="ballcam-sub" id="tb-cam-sub">CLICK TO LOCK • <b>V</b> RECENTER</div>';
     this._camLabelEl = this._ballCamEl.querySelector('#tb-cam-label');
+    this._camSubEl = this._ballCamEl.querySelector('#tb-cam-sub');
 
     // Bottom-right circular SVG radial Boost Gauge
     this._boostWrap = document.createElement('div');
@@ -305,7 +306,13 @@ export class HUDController {
     this._dodgeValue.textContent = dodgeReady ? 'Ready' : 'Used';
     if (cameraMode) {
       this._camLabelEl.textContent = cameraMode.toUpperCase();
-      this._ballCamEl.classList.toggle('is-ballcam', cameraMode.includes('Ball'));
+      const locked = cameraMode.includes('LOCKED');
+      this._ballCamEl.classList.toggle('is-ballcam', locked);
+      if (this._camSubEl) {
+        this._camSubEl.innerHTML = locked
+          ? '<b>ESC</b> FREE CURSOR • <b>V</b> RECENTER'
+          : 'CLICK ARENA TO LOCK • <b>V</b> RECENTER';
+      }
     }
     if (qualityLabel) this._qualityValue.textContent = qualityLabel;
     if (Number.isFinite(drawCalls)) this._drawsValue.textContent = String(drawCalls);
