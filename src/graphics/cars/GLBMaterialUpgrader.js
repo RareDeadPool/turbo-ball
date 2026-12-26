@@ -452,17 +452,20 @@ export function enhanceGoliathGLB(rig, config = {}) {
     m.receiveShadow = true;
   }
 
-  // Twin rear heavy-duty jet turbines + rear crimson taillights
-  const tlGeo = new THREE.BoxGeometry(0.18, 0.08, 0.05);
-  for (const lx of [-0.46, 0.46]) {
+  // Twin rear heavy-duty jet turbines + rear crimson taillights anchored to actual rear bumper!
+  const rearZ = rig.boundingBox.min.z + 0.06;
+  const halfW = rig.boundingBox.max.x;
+  const baseY = rig.boundingBox.min.y + 0.48;
+  const tlGeo = new THREE.BoxGeometry(0.24, 0.11, 0.06);
+  for (const lx of [-halfW * 0.68, halfW * 0.68]) {
     const tl = new THREE.Mesh(tlGeo, mats.brakeLightMat);
-    tl.position.set(lx, -0.34, -2.24);
+    tl.position.set(lx, baseY + 0.08, rearZ - 0.03);
     bodyGroup.add(tl);
   }
-  const turbineL = buildJetTurbine({ pos: [-0.36, -0.38, -2.14], radius: 0.16, length: 0.56, mats });
-  const turbineR = buildJetTurbine({ pos: [0.36, -0.38, -2.14], radius: 0.16, length: 0.56, mats });
+  const turbineL = buildJetTurbine({ pos: [-halfW * 0.48, baseY, rearZ + 0.14], radius: 0.21, length: 0.66, mats });
+  const turbineR = buildJetTurbine({ pos: [halfW * 0.48, baseY, rearZ + 0.14], radius: 0.21, length: 0.66, mats });
   bodyGroup.add(turbineL, turbineR);
-  if (rig.flames?.[0]) rig.flames[0].position.set(0, -0.05, -0.18);
+  if (rig.flames?.[0]) rig.flames[0].position.set(0, baseY - rig.thrusters[0].y, rearZ - rig.thrusters[0].z - 0.12);
 
   rig.paintableMeshes = paintableMeshes;
   rig.classified = {

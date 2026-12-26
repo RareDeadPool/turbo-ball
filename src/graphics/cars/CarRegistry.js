@@ -79,7 +79,7 @@ export const ARSENAL_CARS = Object.freeze([
     classLabel: 'Heavy Rig Truck',
     tagline: 'Colossal steel big-rig refit with merged PBR armor, chrome stacks & boosters.',
     glbUrl: '/models/cars/goliath.glb',
-    calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    calibration: { rotationY: 0, scaleMultiplier: 1.48, yOffset: 0, wheelOffset: 0 },
     preProcess: preprocessGoliathTruck,
     enhancer: enhanceGoliathGLB,
     stats: { handling: 70, armor: 100, aero: 60, turbo: 92 },
