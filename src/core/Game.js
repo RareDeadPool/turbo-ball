@@ -1061,7 +1061,14 @@ export class Game {
 
   _getPlayerControls() {
     const base = this.input ? this.input.getSnapshot() : {};
-    return this.touchControls ? this.touchControls.mergeIntoControls(base) : base;
+    if (!this.touchControls) return base;
+    const car = this.playerCar;
+    return this.touchControls.mergeIntoControls(base, {
+      carQuat: car?.currState?.rotation ?? car?.mesh?.quaternion ?? null,
+      carGrounded: Boolean(car?.grounded),
+      carSpeed: car?.currState?.speed ?? 0,
+      cameraYaw: this.chaseCamera?.viewYaw ?? Math.PI,
+    });
   }
 
   _applySettings(patch) {
