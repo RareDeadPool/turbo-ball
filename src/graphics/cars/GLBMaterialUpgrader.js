@@ -620,3 +620,117 @@ export function enhanceTasmanGLB(rig, config = {}) {
   rig.source = 'glb-tasman-upgraded';
   return rig;
 }
+
+/**
+ * Fixes & upgrades `scorpion.glb` (displayed as APEX-X):
+ * - Previously only `Object_16` (fender/grille trim strips) was tagged `bodyPaint` while the
+ *   actual 20,824-tri main body (`Object_18` / `mat_4.002`, exported with roughness=1.0) stayed
+ *   stuck in matte charcoal `trim`.
+ * - Routes `Object_18` -> clearcoat metallic `bodyPaint` (preserving baked panel normalMap/map),
+ *   `Object_16` -> sleek dark satin accent trim, `mat_5.001` -> brushed alloy rims,
+ *   `Material.001` -> matte rubber tires, `Material.002` -> glowing headlights & `Glass` -> smoked glass.
+ */
+export function enhanceApexXGLB(rig, config = {}) {
+  const { solidMeshes } = rig;
+  const finishPreset = PAINT_FINISHES.find((f) => f.id === (config.finish ?? 'metallic')) ?? PAINT_FINISHES[3];
+
+  const paintMats = [];
+  const trimMats = [];
+  const rimMats = [];
+  const tireMats = [];
+  const lightMats = [];
+  const paintableMeshes = [];
+
+  for (const m of solidMeshes) {
+    const mat = m.material;
+    if (!mat) continue;
+    const mn = mat.name || '';
+
+    if (m.name === 'Object_18' || /mat_4\.002/i.test(mn)) {
+      const upgraded = mat.isMeshPhysicalMaterial
+        ? mat
+        : new THREE.MeshPhysicalMaterial({
+            name: mn,
+            color: new THREE.Color(config.primaryColor || '#1474e8'),
+            map: mat.map ?? null,
+            normalMap: mat.normalMap ?? null,
+            roughnessMap: mat.roughnessMap ?? null,
+            metalnessMap: mat.metalnessMap ?? null,
+            envMapIntensity: 1.75,
+          });
+      upgraded.color.set(config.primaryColor || '#1474e8');
+      upgraded.roughness = finishPreset.roughness;
+      upgraded.metalness = finishPreset.metalness;
+      upgraded.clearcoat = Math.max(0.85, finishPreset.clearcoat ?? 0.85);
+      upgraded.clearcoatRoughness = Math.min(0.12, finishPreset.clearcoatRoughness ?? 0.08);
+      upgraded.iridescence = finishPreset.iridescence ?? 0;
+      upgraded.envMapIntensity = 1.75;
+      upgraded.needsUpdate = true;
+      m.material = upgraded;
+      if (!paintMats.includes(upgraded)) paintMats.push(upgraded);
+      paintableMeshes.push(m);
+      rig.ownedMaterials.push(upgraded);
+    } else if (m.name === 'Object_16' || /mat_3\.002/i.test(mn)) {
+      // Widebody fender flares / vents / rear louvers -> dark satin contrast armor
+      mat.color.set('#141a22');
+      mat.roughness = 0.36;
+      mat.metalness = 0.48;
+      if ('clearcoat' in mat) mat.clearcoat = 0.55;
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.35;
+      mat.needsUpdate = true;
+      if (!trimMats.includes(mat)) trimMats.push(mat);
+    } else if (/mat_5\.001/i.test(mn)) {
+      mat.color.set(config.rimColor || '#cfd8e3');
+      mat.metalness = 0.92;
+      mat.roughness = 0.22;
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.65;
+      mat.needsUpdate = true;
+      if (!rimMats.includes(mat)) rimMats.push(mat);
+    } else if (/Material\.001/i.test(mn)) {
+      mat.color.set('#151920');
+      mat.metalness = 0.04;
+      mat.roughness = 0.92;
+      mat.needsUpdate = true;
+      if (!tireMats.includes(mat)) tireMats.push(mat);
+    } else if (/Material\.002/i.test(mn)) {
+      mat.color.set('#e8f4ff');
+      if (mat.emissive) mat.emissive.set(config.accentColor || '#b8ecff');
+      mat.emissiveIntensity = 2.6;
+      mat.needsUpdate = true;
+      if (!lightMats.includes(mat)) lightMats.push(mat);
+    } else if (/mat_6\.002|mat_16\.002/i.test(mn)) {
+      mat.color.set('#1f2833');
+      mat.metalness = 0.85;
+      mat.roughness = 0.3;
+      mat.needsUpdate = true;
+      if (!trimMats.includes(mat)) trimMats.push(mat);
+    }
+  }
+
+  rig.paintableMeshes = paintableMeshes;
+  rig.classified.bodyPaint = paintMats;
+  if (rimMats.length) rig.classified.rims = rimMats;
+  if (tireMats.length) rig.classified.tires = tireMats;
+  if (lightMats.length) rig.classified.lights = lightMats;
+  if (trimMats.length) rig.classified.trim = trimMats;
+  rig.source = 'glb-apex-x-upgraded';
+
+  rig.setPrimaryColor = (hex) => {
+    for (const pm of paintMats) if (pm.color) pm.color.set(hex);
+  };
+  rig.setFinish = (finishId) => {
+    const p = PAINT_FINISHES.find((f) => f.id === finishId) ?? PAINT_FINISHES[0];
+    for (const pm of paintMats) {
+      pm.roughness = p.roughness;
+      pm.metalness = p.metalness;
+      pm.clearcoat = p.clearcoat ?? 0;
+      pm.clearcoatRoughness = p.clearcoatRoughness ?? 0.25;
+      pm.iridescence = p.iridescence ?? 0;
+      pm.needsUpdate = true;
+    }
+  };
+  rig.setRimColor = (hex) => {
+    for (const rm of rimMats) if (rm.color) rm.color.set(hex);
+  };
+  return rig;
+}

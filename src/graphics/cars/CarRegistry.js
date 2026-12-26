@@ -1,6 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
-import { enhanceGoliathGLB, enhanceTasmanGLB, enhanceVulcanGLB, preprocessGoliathTruck } from './GLBMaterialUpgrader.js';
+import { enhanceApexXGLB, enhanceGoliathGLB, enhanceTasmanGLB, enhanceVulcanGLB, preprocessGoliathTruck } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -35,6 +35,7 @@ export const ARSENAL_CARS = Object.freeze([
     tagline: 'Razor-edged armored interceptor tuned for aggressive kickoff pressure.',
     glbUrl: '/models/cars/scorpion.glb',
     calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    enhancer: enhanceApexXGLB,
     stats: { handling: 90, armor: 82, aero: 92, turbo: 95 },
     builder: buildInterceptor,
   }),
