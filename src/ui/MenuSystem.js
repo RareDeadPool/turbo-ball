@@ -34,14 +34,18 @@ export class MenuSystem {
       onLaunchMatch: callbacks.onLaunchMatch ?? (() => {}),
       onLaunchFreeplay: callbacks.onLaunchFreeplay ?? (() => {}),
       onOpenGarage: callbacks.onOpenGarage ?? (() => {}),
+      onOpenMultiplayer: callbacks.onOpenMultiplayer ?? (() => {}),
       onAccentChange: callbacks.onAccentChange ?? (() => {}),
       onTeamChange: callbacks.onTeamChange ?? (() => {}),
       onSettingsChange: callbacks.onSettingsChange ?? (() => {}),
       onResume: callbacks.onResume ?? (() => {}),
       onRestart: callbacks.onRestart ?? (() => {}),
       onMainMenu: callbacks.onMainMenu ?? (() => {}),
+      onReturnToParty: callbacks.onReturnToParty ?? (() => {}),
       onCycleQuality: callbacks.onCycleQuality ?? (() => {}),
     };
+    this._endIsMultiplayer = false;
+    this._endHasParty = false;
 
     const s = saveManager.settings;
     this.draft = {
@@ -77,7 +81,7 @@ export class MenuSystem {
           <div class="st-logo">TURBO<span>BALL</span></div>
           <div class="st-vdiv" aria-hidden="true"></div>
           <div class="st-player-wrap">
-            <span class="st-player-name">ADITYA</span>
+            <span class="st-player-name" id="st-player-name">${this.save.settings.playerName || 'ADITYA'}</span>
             <span class="st-tier-pill" id="st-tier-pill"><span class="unskew">PRO TIER</span></span>
           </div>
         </div>
@@ -146,10 +150,15 @@ export class MenuSystem {
             </button>
           </div>
 
-          <button type="button" class="st-play-cta" id="st-play-btn">
-            <span>PLAY!</span>
-            ${ICONS.play}
-          </button>
+          <div class="st-cta-stack">
+            <button type="button" class="st-mp-cta" id="st-mp-btn">
+              <span>ONLINE / PARTY</span>
+            </button>
+            <button type="button" class="st-play-cta" id="st-play-btn">
+              <span>PLAY!</span>
+              ${ICONS.play}
+            </button>
+          </div>
         </section>
       </main>
 
@@ -167,8 +176,12 @@ export class MenuSystem {
           ${ICONS.spray}
           <span class="st-dock-label">SPRAY STUDIO</span>
         </button>
-        <button type="button" class="st-dock-tab" id="st-dock-modes">
+        <button type="button" class="st-dock-tab" id="st-dock-mp">
           ${ICONS.bot}
+          <span class="st-dock-label">MULTIPLAYER</span>
+        </button>
+        <button type="button" class="st-dock-tab" id="st-dock-modes">
+          ${ICONS.play}
           <span class="st-dock-label">BOT SETUP</span>
         </button>
         <button type="button" class="st-dock-tab" id="st-dock-board">
@@ -193,9 +206,11 @@ export class MenuSystem {
     }
 
     this.menuEl.querySelector('#st-play-btn').addEventListener('click', () => this._launchDraft());
+    this.menuEl.querySelector('#st-mp-btn').addEventListener('click', () => this.cb.onOpenMultiplayer('online'));
     this.menuEl.querySelector('#st-dock-arsenal').addEventListener('click', () => this.cb.onOpenGarage('chassis'));
     this.menuEl.querySelector('#st-dock-garage').addEventListener('click', () => this.cb.onOpenGarage('paint'));
     this.menuEl.querySelector('#st-dock-spray').addEventListener('click', () => this.cb.onOpenGarage('spray'));
+    this.menuEl.querySelector('#st-dock-mp').addEventListener('click', () => this.cb.onOpenMultiplayer('party'));
     this.menuEl.querySelector('#st-dock-modes').addEventListener('click', () => this.openModeSelect(true));
     this.menuEl.querySelector('#st-dock-board').addEventListener('click', () => this.showPanel('career'));
 
@@ -220,6 +235,8 @@ export class MenuSystem {
       <header class="st-modesel-nav">
         <span class="chev">«</span>
         <button type="button" class="is-active" data-ms-nav="home">HOME</button>
+        <span class="sep">|</span>
+        <button type="button" data-ms-nav="online">MULTIPLAYER</button>
         <span class="sep">|</span>
         <button type="button" data-ms-nav="arsenal">ARSENAL</button>
         <span class="sep">|</span>
@@ -303,7 +320,8 @@ export class MenuSystem {
       btn.addEventListener('click', () => {
         const dest = btn.dataset.msNav;
         this.openModeSelect(false);
-        if (dest === 'arsenal') this.cb.onOpenGarage('chassis');
+        if (dest === 'online') this.cb.onOpenMultiplayer('online');
+        else if (dest === 'arsenal') this.cb.onOpenGarage('chassis');
         else if (dest === 'garage') this.cb.onOpenGarage('paint');
         else if (dest === 'spray') this.cb.onOpenGarage('spray');
         else if (dest === 'settings') this.showPanel('settings');
@@ -546,7 +564,14 @@ export class MenuSystem {
         </div>
       </div>
     `;
-    this.endEl.querySelector('#tb-end-rematch').addEventListener('click', () => this.cb.onRestart());
+    this.endEl.querySelector('#tb-end-rematch').addEventListener('click', () => {
+      if (this._endIsMultiplayer) {
+        if (this._endHasParty) this.cb.onReturnToParty();
+        else this.cb.onOpenMultiplayer('online');
+      } else {
+        this.cb.onRestart();
+      }
+    });
     this.endEl.querySelector('#tb-end-menu').addEventListener('click', () => this.cb.onMainMenu());
     this.root.appendChild(this.endEl);
   }
@@ -568,6 +593,11 @@ export class MenuSystem {
     }
     if (id === 'career') this.refreshCareerStats();
     this.modalEl.classList.add('is-open');
+  }
+
+  refreshPlayerName() {
+    const el = this.menuEl.querySelector('#st-player-name');
+    if (el) el.textContent = this.save.settings.playerName || 'ADITYA';
   }
 
   refreshActiveChassis() {
@@ -636,7 +666,13 @@ export class MenuSystem {
     this._syncModeSelection();
   }
 
-  showMatchSummary(summary, playerTeam) {
+  showMatchSummary(summary, playerTeam, { isMultiplayer = false, hasParty = false } = {}) {
+    this._endIsMultiplayer = Boolean(isMultiplayer);
+    this._endHasParty = Boolean(hasParty);
+    const rematchBtn = this.endEl.querySelector('#tb-end-rematch');
+    if (rematchBtn) {
+      rematchBtn.textContent = isMultiplayer ? (hasParty ? 'PARTY LOBBY' : 'FIND NEW MATCH') : 'REMATCH';
+    }
     const playerWon = summary.winner === playerTeam;
     const titleEl = this.endEl.querySelector('#tb-end-title');
     titleEl.textContent = playerWon

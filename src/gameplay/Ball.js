@@ -54,6 +54,25 @@ export class Ball {
     this.currState = this.physics.getBodyState(this.rigidBody);
   }
 
+  applyNetworkState(arr, snapInstant = false) {
+    const next = {
+      position: { x: arr[0], y: arr[1], z: arr[2] },
+      rotation: { x: arr[3], y: arr[4], z: arr[5], w: arr[6] },
+      linearVelocity: { x: arr[7], y: arr[8], z: arr[9] },
+      angularVelocity: { x: arr[10] ?? 0, y: arr[11] ?? 0, z: arr[12] ?? 0 },
+      speed: Math.hypot(arr[7], arr[8], arr[9]),
+    };
+    const teleport =
+      snapInstant ||
+      Math.hypot(
+        next.position.x - this.currState.position.x,
+        next.position.y - this.currState.position.y,
+        next.position.z - this.currState.position.z,
+      ) > 18;
+    this.prevState = teleport ? next : this.currState;
+    this.currState = next;
+  }
+
   reset(position = this.config.spawnPosition) {
     this.physics.resetBody(this.rigidBody, {
       position,

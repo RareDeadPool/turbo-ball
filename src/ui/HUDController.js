@@ -220,16 +220,20 @@ export class HUDController {
     this._nameplates.clear();
   }
 
-  updateNameplates(cars, camera, width, height, tmpVec) {
+  updateNameplates(cars, camera, width, height, tmpVec, localCarId = null, isMultiplayer = false) {
     const activeIds = new Set();
     for (const car of cars) {
-      if (!car.isBot) continue;
+      if (isMultiplayer) {
+        if (car.id === localCarId) continue;
+      } else if (!car.isBot) {
+        continue;
+      }
       activeIds.add(car.id);
       let el = this._nameplates.get(car.id);
       if (!el) {
         el = document.createElement('div');
         el.className = `bot-nameplate team-${car.team}`;
-        el.textContent = `[BOT] ${car.name}`;
+        el.textContent = car.isBot ? `[BOT] ${car.name}` : car.name;
         this._nameplateLayer.appendChild(el);
         this._nameplates.set(car.id, el);
       }

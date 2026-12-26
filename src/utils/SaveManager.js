@@ -58,6 +58,8 @@ export function createDefaultSave() {
       lastMode: '1v1',
       lastDifficulty: 'pro',
       lastDuration: 180,
+      playerName: 'ADITYA',
+      mpServerUrl: '',
     },
     garage: {
       selectedCarId: 'terminator',

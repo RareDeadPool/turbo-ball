@@ -13,7 +13,7 @@ export class Car {
   constructor(
     physics,
     config,
-    { id = 'car-blue', name = 'PLAYER', isBot = false, team = 'blue', color = '#126be0', accentColor = '#4eb2ff', spawn, model = null },
+    { id = 'car-blue', name = 'PLAYER', isBot = false, team = 'blue', color = '#126be0', accentColor = '#4eb2ff', spawn, model = null, networkDriven = false },
   ) {
     this.physics = physics;
     this.config = config;
@@ -22,6 +22,7 @@ export class Car {
     this.isBot = isBot;
     this.team = team;
     this.accentColor = accentColor;
+    this.networkDriven = Boolean(networkDriven);
     this.boost = config.boostStartAmount;
     this.grounded = false;
     this.justLanded = false;
@@ -51,23 +52,37 @@ export class Car {
       new THREE.Vector3(0.56, -0.1, -2.28),
     ];
 
-    const { rigidBody, collider } = physics.createDynamicBox({
-      halfExtents: config.colliderHalfExtents,
-      position: spawn.position,
-      rotation: yawToQuaternion(spawn.yaw),
-      friction: config.friction,
-      restitution: config.restitution,
-      linearDamping: config.linearDamping,
-      angularDamping: config.angularDamping,
-      density: config.density,
-      enableCcd: true,
-      metadata: { type: 'vehicle', id, team },
-    });
+    if (this.networkDriven) {
+      const q = yawToQuaternion(spawn.yaw);
+      this.rigidBody = null;
+      this.collider = null;
+      this.prevState = {
+        position: { ...spawn.position },
+        rotation: q,
+        linearVelocity: { x: 0, y: 0, z: 0 },
+        angularVelocity: { x: 0, y: 0, z: 0 },
+        speed: 0,
+      };
+      this.currState = this.prevState;
+    } else {
+      const { rigidBody, collider } = physics.createDynamicBox({
+        halfExtents: config.colliderHalfExtents,
+        position: spawn.position,
+        rotation: yawToQuaternion(spawn.yaw),
+        friction: config.friction,
+        restitution: config.restitution,
+        linearDamping: config.linearDamping,
+        angularDamping: config.angularDamping,
+        density: config.density,
+        enableCcd: true,
+        metadata: { type: 'vehicle', id, team },
+      });
 
-    this.rigidBody = rigidBody;
-    this.collider = collider;
-    this.prevState = physics.getBodyState(rigidBody);
-    this.currState = this.prevState;
+      this.rigidBody = rigidBody;
+      this.collider = collider;
+      this.prevState = physics.getBodyState(rigidBody);
+      this.currState = this.prevState;
+    }
 
     this.mesh = built.root;
     this.mesh.name = `turboball-car-${id}`;
@@ -160,10 +175,39 @@ export class Car {
   }
 
   captureCurrState() {
+    if (!this.rigidBody) return;
     this.currState = this.physics.getBodyState(this.rigidBody);
   }
 
+  applyNetworkState(snap, snapInstant = false) {
+    const next = {
+      position: { x: snap.p[0], y: snap.p[1], z: snap.p[2] },
+      rotation: { x: snap.q[0], y: snap.q[1], z: snap.q[2], w: snap.q[3] },
+      linearVelocity: { x: snap.v[0], y: snap.v[1], z: snap.v[2] },
+      angularVelocity: { x: 0, y: 0, z: 0 },
+      speed: Math.hypot(snap.v[0], snap.v[1], snap.v[2]),
+    };
+    const teleport =
+      snapInstant ||
+      Math.hypot(
+        next.position.x - this.currState.position.x,
+        next.position.y - this.currState.position.y,
+        next.position.z - this.currState.position.z,
+      ) > 14;
+    this.prevState = teleport ? next : this.currState;
+    this.currState = next;
+    this.boost = snap.b;
+    this.grounded = Boolean(snap.g);
+    this.isBoosting = Boolean(snap.bo);
+    this.isHandbraking = Boolean(snap.hb);
+    this.steerAngle = snap.sa ?? 0;
+    this.lateralSlip = snap.ls ?? 0;
+    this.state = snap.st ?? 'grounded';
+    if (Array.isArray(snap.ws)) this.wheelStates = snap.ws;
+  }
+
   reset(spawn, resetBoost = true) {
+    if (!this.rigidBody) return;
     this.physics.resetBody(this.rigidBody, {
       position: spawn.position,
       rotation: yawToQuaternion(spawn.yaw),

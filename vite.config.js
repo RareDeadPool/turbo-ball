@@ -1,6 +1,19 @@
 import { defineConfig } from 'vite';
+import { attachMultiplayerWS } from './server/attachMultiplayerWS.js';
+
+function turboballMultiplayerPlugin() {
+  return {
+    name: 'turboball-multiplayer-ws',
+    configureServer(server) {
+      if (!server.httpServer) return;
+      const mp = attachMultiplayerWS(server.httpServer, { path: '/ws' });
+      server.httpServer.once('close', () => mp.close());
+    },
+  };
+}
 
 export default defineConfig({
+  plugins: [turboballMultiplayerPlugin()],
   server: {
     port: 5173,
     strictPort: false,

@@ -35,6 +35,8 @@ import { BOT_NAMES, getKickoffFormation, getShowcaseSpawn } from '../game/SpawnF
 import { TeamAIController } from '../ai/TeamAIController.js';
 import { HUDController } from '../ui/HUDController.js';
 import { ArsenalGarage } from '../ui/ArsenalGarage.js';
+import { MultiplayerClient } from '../net/MultiplayerClient.js';
+import { MultiplayerOverlay } from '../ui/MultiplayerOverlay.js';
 import { resolveCarRig } from '../graphics/cars/CarRegistry.js';
 import { GLBCarLoader } from '../graphics/cars/GLBCarLoader.js';
 import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
@@ -95,7 +97,22 @@ export class Game {
     this.match = null;
     this.teamAI = null;
     this.garage = null;
+    this.mp = null;
+    this.mpOverlay = null;
     this.loop = null;
+
+    this.isMultiplayer = false;
+    this._mpMatchInfo = null;
+    this._mpScores = { blue: 0, orange: 0 };
+    this._mpClock = '3:00';
+    this._mpOvertime = false;
+    this._mpStats = [];
+    this._mpOffPads = new Set();
+    this._mpJumpSeq = 0;
+    this._mpInputAccum = 0;
+    this._mpLastSnapAt = 0;
+    this._mpFirstSnap = true;
+    this._mpMatchQueue = Promise.resolve();
 
     // Active spawned car entries: [{ id, car, controller, trail, controls }]
     this.carEntries = [];
@@ -163,12 +180,14 @@ export class Game {
         onLaunchMatch: (opts) => this.launchMatch(opts),
         onLaunchFreeplay: (opts) => this.launchMatch({ ...opts, mode: 'freeplay' }),
         onOpenGarage: (tab = null) => this.openGarage(tab),
+        onOpenMultiplayer: (tab = 'online') => this.openMultiplayer(tab),
         onAccentChange: (preset) => this._applyAccentPreset(preset),
         onTeamChange: (team) => this._previewShowcaseTeam(team),
         onSettingsChange: (patch) => this._applySettings(patch),
         onResume: () => this.togglePause(false),
         onRestart: () => this.restartCurrentMatch(),
         onMainMenu: () => this.returnToMainMenu(),
+        onReturnToParty: () => this.returnToParty(),
         onCycleQuality: () => this.cycleQuality(),
       });
       this.hud.setStatus('Loading Glacial Dome...');
@@ -319,10 +338,27 @@ export class Game {
       });
       this.sceneManager.add(this.garage.group, 'gameplay');
 
+      this.mp = new MultiplayerClient();
+      this.mpOverlay = new MultiplayerOverlay(this.hud.root, this.save, this.mp, {
+        onProfileChange: () => this.hud?.menus.refreshPlayerName(),
+        onClose: () => {},
+      });
+      this.mp.on('matchStart', (info) => {
+        this._mpMatchQueue = this._mpMatchQueue.then(() => this._startMultiplayerMatch(info));
+      });
+      this.mp.on('snap', (snap) => this._applyNetworkSnapshot(snap));
+      this.mp.on('returnedToLobby', () => this._exitMultiplayerToParty());
+
       // Build live 3D MAIN_MENU showcase car on center ice
       await this._spawnShowcaseScene();
       this.hud.setGameState(GAME_STATES.MAIN_MENU, false);
       this.hud.setStatus('Glacial Dome Ready');
+
+      // Auto-open Party overlay when opening a ?party=CODE invite link
+      const inviteCode = new URLSearchParams(window.location.search).get('party');
+      if (inviteCode) {
+        this.openMultiplayer('party', inviteCode);
+      }
 
       this.loop = new GameLoop({
         fixedTimeStep: PHYSICS_CONFIG.fixedTimeStep,
@@ -353,15 +389,36 @@ export class Game {
   }
 
   /** Reusable vehicle factory used identically by Showcase, Freeplay (1), 1v1 (2), and 2v2 (4). */
-  async spawnCar({ id, name, team, isBot, accentColor, spawn, carId = null, loadout = null, forceTeamColors = false }) {
+  async spawnCar({ id, name, team, isBot, accentColor, spawn, carId = null, loadout = null, forceTeamColors = false, networkDriven = false, isLocal = !isBot }) {
     let resolvedCarId = carId;
     let resolvedLoadout = loadout;
     let resolvedAccent = accentColor;
 
-    if (!isBot) {
+    if (isLocal && !isBot) {
       resolvedCarId = resolvedCarId ?? this.save.selectedCarId;
       resolvedLoadout = { ...(resolvedLoadout ?? this.save.getCarLoadout(resolvedCarId)) };
       resolvedAccent = resolvedLoadout.accentColor || accentColor;
+    } else if (!isBot) {
+      // Remote human player in multiplayer
+      const isBlue = team === 'blue';
+      resolvedCarId = resolvedCarId ?? 'terminator';
+      resolvedLoadout = {
+        primaryColor: isBlue ? '#1264d4' : '#e85d14',
+        secondaryColor: isBlue ? '#dff4ff' : '#ffe2b8',
+        useGradient: false,
+        finish: 'metallic',
+        livery: 'dual-stripes',
+        liveryOpacity: 0.9,
+        liveryScale: 1.0,
+        wear: 0.25,
+        rimStyle: '5spoke',
+        rimColor: '#c8d8e6',
+        caliperColor: accentColor || (isBlue ? '#4ec0ff' : '#ffa247'),
+        accentColor: accentColor || (isBlue ? '#4ec0ff' : '#ffa247'),
+        boostThemeId: isBlue ? 'cyber-cyan' : 'plasma-classic',
+        customBoostColor: '',
+      };
+      resolvedAccent = resolvedLoadout.accentColor;
     } else {
       const idx = this._botSpawnCounter++;
       resolvedCarId = resolvedCarId ?? BOT_CAR_POOL[idx % BOT_CAR_POOL.length];
@@ -400,8 +457,8 @@ export class Game {
     }
 
     let model;
-    const customDropped = !isBot ? this.garage?.getCustomGLB?.() : null;
-    if (!isBot && customDropped?.file && resolvedCarId === '__custom__') {
+    const customDropped = isLocal && !isBot ? this.garage?.getCustomGLB?.() : null;
+    if (isLocal && !isBot && customDropped?.file && resolvedCarId === '__custom__') {
       const loaded = await GLBCarLoader.loadFromFile(customDropped.file);
       model = autoRigGLBCar('__custom__', loaded.scene, {
         calibration: customDropped.calibration,
@@ -409,7 +466,7 @@ export class Game {
         targetLength: 4.55,
       });
     } else {
-      const calOverride = !isBot ? this.garage?.getCalibrationOverride?.(resolvedCarId) : null;
+      const calOverride = isLocal && !isBot ? this.garage?.getCalibrationOverride?.(resolvedCarId) : null;
       model = await resolveCarRig(
         resolvedCarId,
         { ...resolvedLoadout, anisotropy: this.quality.anisotropy },
@@ -432,10 +489,11 @@ export class Game {
       accentColor: resolvedAccent,
       spawn,
       model,
+      networkDriven,
     });
-    if (!isBot && Array.isArray(resolvedLoadout.decals) && resolvedLoadout.decals.length > 0) {
+    if (isLocal && !isBot && Array.isArray(resolvedLoadout.decals) && resolvedLoadout.decals.length > 0) {
       applyDecalsToRig(model, resolvedLoadout.decals);
-    } else if (!isBot && resolvedLoadout.sprayDataUrl && car.paintEngine) {
+    } else if (isLocal && !isBot && resolvedLoadout.sprayDataUrl && car.paintEngine) {
       car.paintEngine.loadSprayDataURL(resolvedLoadout.sprayDataUrl);
     }
     this.sceneManager.add(car.mesh, 'gameplay');
@@ -453,6 +511,233 @@ export class Game {
     const entry = { id, car, controller, trail, controls: {} };
     this.carEntries.push(entry);
     return entry;
+  }
+
+  openMultiplayer(tab = 'online', autoJoinCode = null) {
+    this.hud?.menus.openModeSelect(false);
+    this.hud?.menus.showPanel('play');
+    this.mpOverlay?.open(tab, autoJoinCode);
+  }
+
+  async _startMultiplayerMatch(info) {
+    if (this.fsm.state === GAME_STATES.GARAGE) {
+      await this.closeGarage();
+    }
+    this.audio?.unlock();
+    this.mpOverlay?.hideForMatch();
+    this.hud?.menus.openModeSelect(false);
+    this.hud?.menus.showPanel('play');
+
+    this.isMultiplayer = true;
+    this._mpMatchInfo = info;
+    this._playerTeam = info.youTeam === 'orange' ? 'orange' : 'blue';
+    this._mpScores = { blue: 0, orange: 0 };
+    this._mpClock = `${Math.floor((info.durationSeconds || 180) / 60)}:00`;
+    this._mpOvertime = false;
+    this._mpStats = [];
+    this._mpOffPads = new Set();
+    this._mpJumpSeq = 0;
+    this._mpInputAccum = 0;
+    this._mpLastSnapAt = performance.now();
+    this._mpFirstSnap = true;
+    this._botSpawnCounter = 0;
+
+    this.clearCars();
+    this.ball.mesh.visible = true;
+    this.indicators.group.visible = true;
+    this.stadium?.updateScoreboard(0, 0);
+    for (const spec of this._boostPadSpecs) this.stadium?.setBoostPadActive(spec.id, true);
+
+    const defaultSpawn = getShowcaseSpawn();
+    for (const r of info.roster) {
+      const isLocal = r.id === info.youId;
+      const entry = await this.spawnCar({
+        id: r.id,
+        name: r.name,
+        team: r.team,
+        isBot: r.isBot,
+        isLocal,
+        carId: r.carId,
+        accentColor: r.accentColor,
+        spawn: defaultSpawn,
+        forceTeamColors: info.mode === '2v2',
+        networkDriven: true,
+      });
+      if (isLocal) this.playerEntry = entry;
+    }
+
+    this.loop?.setTimeScale(1.0);
+    this.fsm.transition(GAME_STATES.PRE_KICKOFF);
+    this.setCameraMode('chase');
+    this.hud?.setStatus(
+      info.partyCode ? `Party ${info.partyCode} · ${info.mode.toUpperCase()}` : `Online ${info.mode.toUpperCase()}`,
+    );
+    this._pushHudUpdate();
+  }
+
+  _applyNetworkSnapshot(snap) {
+    if (!this.isMultiplayer || !snap) return;
+    const snapInstant = this._mpFirstSnap;
+    this._mpFirstSnap = false;
+    this._mpLastSnapAt = performance.now();
+
+    if (snap.sc) {
+      this._mpScores = { blue: snap.sc[0], orange: snap.sc[1] };
+      this.stadium?.updateScoreboard(snap.sc[0], snap.sc[1]);
+    }
+    if (snap.clock) this._mpClock = snap.clock;
+    this._mpOvertime = Boolean(snap.ot);
+    if (Array.isArray(snap.stats)) this._mpStats = snap.stats;
+
+    if (snap.ball && this.ball) {
+      this.ball.applyNetworkState(snap.ball, snapInstant);
+    }
+
+    if (Array.isArray(snap.cars)) {
+      for (const cs of snap.cars) {
+        const entry = this.carEntries.find((e) => e.id === cs.id);
+        entry?.car.applyNetworkState(cs, snapInstant);
+      }
+    }
+
+    if (Array.isArray(snap.offPads)) {
+      const nextOff = new Set(snap.offPads);
+      for (const spec of this._boostPadSpecs) {
+        const wasOff = this._mpOffPads.has(spec.id);
+        const nowOff = nextOff.has(spec.id);
+        if (wasOff !== nowOff) this.stadium?.setBoostPadActive(spec.id, !nowOff);
+      }
+      this._mpOffPads = nextOff;
+    }
+
+    if (snap.state && snap.state !== this.fsm.state && this.fsm.state !== GAME_STATES.PAUSED) {
+      this.fsm.transition(snap.state);
+    }
+
+    if (Array.isArray(snap.events)) {
+      for (const ev of snap.events) {
+        switch (ev.t) {
+          case 'countdown':
+            this._handleCountdownTick(ev.val);
+            break;
+          case 'overtime':
+            this._handleOvertimeStart();
+            break;
+          case 'goal':
+            this._handleGoalScored(ev.info);
+            break;
+          case 'matchEnd': {
+            const mvpEntry = this.carEntries.find((e) => e.id === ev.summary?.mvpId) ?? this.playerEntry;
+            this._focusWinnerCar = mvpEntry?.car ?? null;
+            this.hud?.setCallout('');
+            this.hud?.menus.showMatchSummary(ev.summary, this._playerTeam, {
+              isMultiplayer: true,
+              hasParty: Boolean(this._mpMatchInfo?.partyCode),
+            });
+            this.audio?.playGoalHorn();
+            break;
+          }
+          case 'feed':
+            if (ev.ev?.label) this.hud?.pushFeedEvent(ev.ev.label, ev.ev.team);
+            break;
+          case 'boost': {
+            const entry = this.carEntries.find((e) => e.id === ev.carId);
+            if (entry === this.playerEntry) this.audio?.playBoostPickup(Boolean(ev.large));
+            if (ev.p) {
+              this.particles?.burst(
+                { x: ev.p[0], y: ev.p[1], z: ev.p[2] },
+                { count: 10, speed: 6.5, color: '#ffc94d', life: 0.32, startScale: 0.45, gravity: 2 },
+              );
+            }
+            break;
+          }
+          case 'hit': {
+            const entry = this.carEntries.find((e) => e.id === ev.carId);
+            const isDodge = Boolean(ev.dodge);
+            this.ball?.triggerImpactFlash(isDodge ? 1.45 : ev.s);
+            if (entry === this.playerEntry || isDodge) this.chaseCamera?.addShake(isDodge ? 0.85 : ev.s * 0.42);
+            this.audio?.playImpact(isDodge ? 1.0 : ev.s);
+            if (ev.p) {
+              this.particles?.burst(
+                { x: ev.p[0], y: ev.p[1], z: ev.p[2] },
+                {
+                  count: Math.round((isDodge ? 26 : 12) * this.quality.particleScale),
+                  speed: isDodge ? 18 : 9 + ev.s * 6,
+                  color: isDodge ? (entry?.car.accentColor || '#00e5ff') : '#ffe08a',
+                  life: isDodge ? 0.44 : 0.32,
+                  startScale: isDodge ? 0.72 : 0.45,
+                  gravity: -5,
+                },
+              );
+            }
+            if (isDodge) {
+              this._powerShotActive = true;
+              this.ballTrail?.setColor(entry?.car.accentColor || '#00e5ff');
+              if (entry === this.playerEntry) this._showCallout('POWER SHOT!', entry.car.team, 0.85);
+            } else if (this._powerShotActive) {
+              this._powerShotActive = false;
+              this.ballTrail?.setColor('#ffb238');
+            }
+            break;
+          }
+          case 'jump':
+            if (ev.carId === this.playerEntry?.id) {
+              this.audio?.playJump();
+              const p = this.playerEntry.car.currState.position;
+              this.smoke?.emit({
+                x: p.x, y: Math.max(0.25, p.y - 0.35), z: p.z,
+                startSize: 1.4, endSize: 3.6, life: 0.45, maxAlpha: 0.38, color: '#d8f0fc',
+              });
+            }
+            break;
+          case 'flip':
+            if (ev.carId === this.playerEntry?.id) {
+              this.chaseCamera?.addShake(0.32);
+              this.audio?.playJump();
+            }
+            break;
+          case 'land':
+            if (ev.carId === this.playerEntry?.id) {
+              this.audio?.playImpact(Math.min(0.6, ev.s / 22));
+              this.chaseCamera?.addShake(Math.min(0.38, ev.s * 0.025));
+            }
+            break;
+          case 'bounce':
+            this.ball?.triggerImpactFlash(ev.s);
+            this.audio?.playImpact(ev.s * 0.85);
+            break;
+          case 'kickoffReset':
+            this.ballTrail?.clear();
+            for (const entry of this.carEntries) entry.trail?.clear();
+            this.supersonicTrailL?.clear();
+            this.supersonicTrailR?.clear();
+            this.skids?.clear();
+            this.chaseCamera?.reset();
+            break;
+          default:
+            break;
+        }
+      }
+    }
+  }
+
+  async _exitMultiplayerToParty() {
+    this.isMultiplayer = false;
+    this._mpMatchInfo = null;
+    this.loop?.setTimeScale(1.0);
+    this.fsm.transition(GAME_STATES.MAIN_MENU);
+    this.hud?.setCallout('');
+    this.hud?.setTabBoardVisible(false);
+    await this._spawnShowcaseScene();
+    this.mpOverlay?.open('party');
+  }
+
+  returnToParty() {
+    if (this.mp?.connected) {
+      this.mp.returnToParty();
+    } else {
+      this.returnToMainMenu();
+    }
   }
 
   async openGarage(initialTab = null) {
@@ -535,6 +820,11 @@ export class Game {
 
   async launchMatch({ mode = '1v1', difficulty = 'pro', durationSeconds = 180, team = 'blue', accentId } = {}) {
     if (!this.physics || !this.match) return;
+    if (this.isMultiplayer) {
+      this.mp?.leaveMatch();
+      this.isMultiplayer = false;
+      this._mpMatchInfo = null;
+    }
     this.audio?.unlock();
 
     this._playerTeam = team === 'orange' ? 'orange' : 'blue';
@@ -595,7 +885,14 @@ export class Game {
 
   async returnToMainMenu() {
     this.loop?.setTimeScale(1.0);
-    this.match?.returnToMenu();
+    if (this.isMultiplayer) {
+      this.mp?.leaveMatch();
+      this.isMultiplayer = false;
+      this._mpMatchInfo = null;
+      this.fsm.transition(GAME_STATES.MAIN_MENU);
+    } else {
+      this.match?.returnToMenu();
+    }
     this.hud?.setCallout('');
     this.hud?.setTabBoardVisible(false);
     await this._spawnShowcaseScene();
@@ -623,12 +920,12 @@ export class Game {
     );
 
     if (state === GAME_STATES.PAUSED) {
-      this.loop?.setTimeScale(0);
+      if (!this.isMultiplayer) this.loop?.setTimeScale(0);
       this.hud?.menus.syncSettingsUI();
     } else if (state === GAME_STATES.GOAL_SCORED) {
-      this.loop?.setTimeScale(0.28);
+      if (!this.isMultiplayer) this.loop?.setTimeScale(0.28);
     } else if (state === GAME_STATES.MATCH_END) {
-      this.loop?.setTimeScale(0.32);
+      if (!this.isMultiplayer) this.loop?.setTimeScale(0.32);
     } else {
       this.loop?.setTimeScale(1.0);
     }
@@ -728,6 +1025,7 @@ export class Game {
     this.arenaVfx?.goal(end);
 
     for (const entry of this.carEntries) {
+      if (!entry.car.rigidBody) continue;
       const p = entry.car.currState.position;
       const dx = p.x - blastOrigin.x;
       const dy = p.y - blastOrigin.y + 1.8;
@@ -911,7 +1209,20 @@ export class Game {
 
   _fixedUpdate(fixedDt) {
     const state = this.fsm.state;
-    if (state === GAME_STATES.MAIN_MENU || state === GAME_STATES.GARAGE || state === GAME_STATES.PAUSED) return;
+    if (state === GAME_STATES.MAIN_MENU || state === GAME_STATES.GARAGE) return;
+
+    if (this.isMultiplayer) {
+      this._mpInputAccum += fixedDt;
+      if (this._mpInputAccum >= 1 / 30) {
+        this._mpInputAccum = 0;
+        const ctrl =
+          state === GAME_STATES.PAUSED || this.fsm.isDrivingLocked ? {} : this.input.getSnapshot();
+        this.mp?.sendInput(ctrl, this._mpJumpSeq);
+      }
+      return;
+    }
+
+    if (state === GAME_STATES.PAUSED) return;
 
     const locked = this.fsm.isDrivingLocked;
     const isFreeplay = this.match.isFreeplay;
@@ -1024,7 +1335,12 @@ export class Game {
         this.hud?.menus.syncSettingsUI();
       }
       if (!this.fsm.isDrivingLocked && this.input.wasActionJustPressed('jump')) {
-        this.playerController?.queueJumpPress();
+        if (this.isMultiplayer) {
+          this._mpJumpSeq += 1;
+          this.mp?.sendInput(this.input.getSnapshot(), this._mpJumpSeq);
+        } else {
+          this.playerController?.queueJumpPress();
+        }
       }
       if (this.input.wasActionJustPressed('toggleCamera')) this.cycleCameraMode();
       if (this.input.wasActionJustPressed('toggleBallCam') && this.save.settings.ballCamToggle) {
@@ -1051,7 +1367,10 @@ export class Game {
 
     // Hold TAB live scoreboard
     const showTab = this.fsm.isInMatch && this.fsm.state !== GAME_STATES.MAIN_MENU && this.fsm.state !== GAME_STATES.MATCH_END && this.input.isActionDown('scoreboard');
-    this.hud?.setTabBoardVisible(showTab, showTab ? this.match.getRosterStats() : []);
+    this.hud?.setTabBoardVisible(
+      showTab,
+      showTab ? (this.isMultiplayer ? this._mpStats : this.match.getRosterStats()) : [],
+    );
 
     if (this._calloutTimer > 0 && this.fsm.state !== GAME_STATES.MATCH_END) {
       this._calloutTimer -= dt;
@@ -1220,10 +1539,18 @@ export class Game {
       this.camera.update(dt);
     }
 
-    // Floating 3D bot nameplates & off-screen ball arrow
+    // Floating 3D bot / remote player nameplates & off-screen ball arrow
     if (this.fsm.isInMatch && st !== GAME_STATES.MATCH_END) {
       const { width, height } = this.resizeManager.size;
-      this.hud?.updateNameplates(this.carEntries.map((e) => e.car), cam, width, height, this._projVec);
+      this.hud?.updateNameplates(
+        this.carEntries.map((e) => e.car),
+        cam,
+        width,
+        height,
+        this._projVec,
+        this.playerEntry?.id ?? null,
+        this.isMultiplayer,
+      );
       this.hud?.updateBallArrow(!this.chaseCamera.ballCam && st !== GAME_STATES.GOAL_SCORED, this.ball.mesh.position, cam, width, height, this._projVec);
     }
 
@@ -1268,12 +1595,17 @@ export class Game {
       this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
       return;
     }
+    const renderAlpha = this.isMultiplayer
+      ? Math.max(0, Math.min(1, (performance.now() - this._mpLastSnapAt) / 33.3))
+      : alpha;
     const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
     const visualDt = Math.min(0.05, PHYSICS_CONFIG.fixedTimeStep);
-    if (this.ball?.mesh.visible) this.ball.syncVisual(alpha, visualDt);
+    if (this.ball?.mesh.visible) this.ball.syncVisual(renderAlpha, visualDt);
     for (const entry of this.carEntries) {
-      const c = entry.car.isBot ? (this._activeBotControls.get(entry.id) ?? {}) : controls;
-      entry.car.syncVisual(alpha, visualDt, this.fsm.state === GAME_STATES.MAIN_MENU ? {} : c);
+      const c = entry.car.isBot
+        ? (this._activeBotControls.get(entry.id) ?? {})
+        : entry === this.playerEntry ? controls : {};
+      entry.car.syncVisual(renderAlpha, visualDt, this.fsm.state === GAME_STATES.MAIN_MENU ? {} : c);
     }
     this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
   }
@@ -1283,13 +1615,13 @@ export class Game {
     const pCar = this.playerCar;
     this.hud.update({
       fps: this._currentFps,
-      scores: this.match.scores,
-      clock: this.match.getFormattedClock(),
-      overtime: this.match.overtime,
+      scores: this.isMultiplayer ? this._mpScores : this.match.scores,
+      clock: this.isMultiplayer ? this._mpClock : this.match.getFormattedClock(),
+      overtime: this.isMultiplayer ? this._mpOvertime : this.match.overtime,
       boost: pCar?.boost ?? 100,
       carSpeed: pCar?.currState.speed ?? 0,
-      carState: this.playerController?.state ?? 'grounded',
-      dodgeReady: Boolean(this.playerController?.dodgeAvailable),
+      carState: this.isMultiplayer ? (pCar?.state ?? 'grounded') : (this.playerController?.state ?? 'grounded'),
+      dodgeReady: this.isMultiplayer ? true : Boolean(this.playerController?.dodgeAvailable),
       qualityLabel: this.quality.label,
       drawCalls: this.renderer?.instance.info.render.calls ?? 0,
       cameraMode:
@@ -1317,6 +1649,8 @@ export class Game {
     this.input?.dispose(); this.input = null;
     this.audio?.dispose(); this.audio = null;
     this.garage?.dispose(); this.garage = null;
+    this.mpOverlay?.dispose(); this.mpOverlay = null;
+    this.mp?.disconnect(); this.mp = null;
     GLBCarLoader.dispose();
     this.clearCars();
     this.ball?.dispose(); this.ball = null;
