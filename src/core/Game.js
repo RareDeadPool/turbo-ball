@@ -154,7 +154,7 @@ export class Game {
       this.hud = new HUDController(this.container, this.save, {
         onLaunchMatch: (opts) => this.launchMatch(opts),
         onLaunchFreeplay: (opts) => this.launchMatch({ ...opts, mode: 'freeplay' }),
-        onOpenGarage: () => this.openGarage(),
+        onOpenGarage: (tab = null) => this.openGarage(tab),
         onAccentChange: (preset) => this._applyAccentPreset(preset),
         onTeamChange: (team) => this._previewShowcaseTeam(team),
         onSettingsChange: (patch) => this._applySettings(patch),
@@ -411,7 +411,7 @@ export class Game {
     return entry;
   }
 
-  async openGarage() {
+  async openGarage(initialTab = null) {
     if (!this.garage || !this.fsm.transition(GAME_STATES.GARAGE)) return;
     this.clearCars();
     this.ball.mesh.visible = false;
@@ -427,7 +427,7 @@ export class Game {
     this.sceneManager.scene.fog = null;
 
     this.chaseCamera?.setMouseLookEnabled(false);
-    this.garage.open();
+    this.garage.open(initialTab);
     this.hud?.setStatus('Arsenal Garage');
   }
 
@@ -446,6 +446,7 @@ export class Game {
 
     this.fsm.transition(GAME_STATES.MAIN_MENU);
     await this._spawnShowcaseScene();
+    this.hud?.menus.refreshActiveChassis?.();
     this.hud?.setStatus('Glacial Dome Ready');
     this._pushHudUpdate();
   }
@@ -1136,14 +1137,14 @@ export class Game {
     // State-driven camera choreography
     const st = this.fsm.state;
     if (st === GAME_STATES.MAIN_MENU) {
-      this._menuAngle += dt * 0.22;
-      const dist = 8.4;
+      this._menuAngle += dt * 0.2;
+      const dist = 7.4;
       const cx = Math.sin(this._menuAngle) * dist;
       const cz = Math.cos(this._menuAngle) * dist;
-      cam.position.set(cx - 1.6, 2.75 + Math.sin(this._menuAngle * 0.8) * 0.35, cz);
+      cam.position.set(cx + 1.5, 2.25 + Math.sin(this._menuAngle * 0.8) * 0.28, cz);
       cam.up.set(0, 1, 0);
-      // Offset look target slightly left so the Ice Charger sits framed cleanly right of the sidebar!
-      cam.lookAt(-1.4, 0.85, 0);
+      // Frame the live 3D car cleanly on the left-center stage right under ACTIVE CHASSIS nameplate!
+      cam.lookAt(1.35, 0.78, 0);
     } else if (st === GAME_STATES.GOAL_SCORED) {
       this._goalCamAngle += dt * 0.42;
       const r = 24;

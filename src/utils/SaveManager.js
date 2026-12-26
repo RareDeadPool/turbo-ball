@@ -37,6 +37,8 @@ export function createDefaultSave() {
       matchesPlayed: 0,
       wins: 0,
       losses: 0,
+      streak: 0,
+      bestStreak: 0,
       goals: 0,
       assists: 0,
       saves: 0,
@@ -134,8 +136,14 @@ export class SaveManager {
   recordMatchResult({ won = false, goals = 0, assists = 0, saves = 0, shots = 0, fastestGoalKmh = 0 } = {}) {
     const c = this.data.career;
     c.matchesPlayed += 1;
-    if (won) c.wins += 1;
-    else c.losses += 1;
+    if (won) {
+      c.wins += 1;
+      c.streak = (c.streak ?? 0) + 1;
+      if (c.streak > (c.bestStreak ?? 0)) c.bestStreak = c.streak;
+    } else {
+      c.losses += 1;
+      c.streak = 0;
+    }
     c.goals += goals;
     c.assists += assists;
     c.saves += saves;
@@ -143,6 +151,19 @@ export class SaveManager {
     if (fastestGoalKmh > c.fastestGoalKmh) c.fastestGoalKmh = fastestGoalKmh;
     this.save();
     return { ...c };
+  }
+
+  getCareerLevel() {
+    const c = this.data.career;
+    const xp = c.wins * 120 + c.goals * 35 + c.saves * 25 + c.matchesPlayed * 40;
+    return Math.max(1, Math.floor(xp / 250) + 1);
+  }
+
+  getTierLabel() {
+    const lvl = this.getCareerLevel();
+    if (lvl >= 10) return 'ALL-STAR';
+    if (lvl >= 4) return 'PRO TIER';
+    return 'ROOKIE';
   }
 
   getWinRate() {

@@ -249,3 +249,29 @@ Rollback checkpoints: `checkpoint/pre-v14-complete-game` (`b9371f6`), `checkpoin
 - `npm run build` passed (`76` modules, `582 ms`).
 - Headless Node audit verified all 8 cars: `badGeos: 0`, `hasWheels: true`, `thrusters: 2`, `minY: -0.722`, solid lengths `4.34–4.73 m`, and `uvCrossOrOut: 0` across all `8,922` paintable triangles; plus all 4 rim styles, 7 finishes, 11 liveries, 5 boost themes, 5 spray tools, 10 stencils, `SaveManager` presets, and `GARAGE` FSM transitions.
 - Live Chrome visual verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
+
+---
+
+## v1.2.0 — Stitch Frost League UI Overhaul
+
+### Visual Design System (`styles/main.css`, `index.html`)
+- Replaced frosted-glass theme with the Stitch **Frost League** motorsport UI system: deep obsidian `#090B10` / `#0B0F17`, steel borders `#334155`, **Signal Yellow** `#FFD000`, **Electric Cyan** `#00E5FF`, **Team Orange** `#FF6B00`, razor-sharp `0px` corners, and `-12deg` skewed panels with counter-skewed text.
+- Loaded `Barlow Condensed`, `Space Grotesk`, and `DM Mono` in `index.html` with zero Tailwind CDN / zero extra npm dependencies and inline SVG icons.
+- Copied unique Stitch card artwork to `public/assets/ui/`: `mode_2v2.png`, `mode_1v1.png`, `mode_freeplay.png`, `mode_arsenal.png`.
+
+### Redesigned UI Screens
+- **`src/ui/MenuSystem.js` — Main Menu + Mode Select + Modals:**
+  - Live 3D arena showcase behind skewed top header (`TURBOBALL`, `ADITYA`, tier badge, live `WINS` / `STREAK` / `CAREER LVL`, mute & settings buttons), far-left quick-action stack, floating active-chassis nameplate (synced dynamically to `save.selectedCarId`), right-side skewed mode tiles (`2V2 DOUBLES`, `1V1 DUEL`, `FREEPLAY`, Signal Yellow `PLAY!`), and 5-tab skewed bottom dock (`ARSENAL 8`, `GARAGE`, `SPRAY STUDIO`, `BOT SETUP`, `LEADERBOARD`).
+  - Full-screen **Mode Select** diagonal 4-panel overlay (`1V1 DUEL`, `2V2 DOUBLES`, `FREEPLAY`, `ARSENAL & GARAGE`) with inline `BOTS` / `TIME` / `TEAM` quick-config chips and `LAUNCH MATCH ▶`.
+  - Skewed modals for Settings, Controls, and Career Stats / Leaderboard; cohesive Pause & Post-Match Summary overlays.
+- **`src/ui/ArsenalGarage.js` — Open-Center Garage & Spray Studio:**
+  - Top skewed header bar (`«`, `GARAGE // <TAB>`, 4 tabs, Undo/Redo, `MIRROR L ↔ R : ON/OFF`, `EQUIP CAR ✓`).
+  - Far-left vertical 5-tool strip (visible on `SPRAY STUDIO`), compact `260px` far-right inspector leaving the center 70% 3D turntable unobstructed, and bottom edge-to-edge dock (`TEST BOOST`, `3/4` / `HOOD` / `SIDE` / `REAR`, all 8 slanted car selector tiles).
+- **`src/ui/HUDController.js`:** Cohesive skewed scoreboard, callouts, action feed, Ball Cam badge, Freeplay hint, nameplates, and cyan-gold-orange boost gauge gradient.
+- **`src/utils/SaveManager.js`:** Added `career.streak`, `career.bestStreak`, `getCareerLevel()`, and `getTierLabel()`.
+- **`src/core/Game.js`:** Deep-link tab support in `openGarage(initialTab)`, `refreshActiveChassis()` on exit, and Main Menu camera framing shifted so the live 3D car sits framed cleanly beneath the left `ACTIVE CHASSIS` nameplate.
+
+### Verification Summary (`v1.2.0`)
+- `npm run build` exited `0` (`76` modules, `614 ms`), `dist/assets/ui/mode_*.png` verified present.
+- Node test verified `SaveManager` win streak, best streak, career level, and tier calculation (`ok: true`).
+- Live Chrome visual verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
