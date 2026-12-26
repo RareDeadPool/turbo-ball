@@ -13,7 +13,7 @@ export const ACCENT_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULT_CAR_LOADOUT = Object.freeze({
-  primaryColor: '#146ee0',
+  primaryColor: '',
   secondaryColor: '#f4f8fc',
   useGradient: false,
   finish: 'satin',
@@ -23,11 +23,12 @@ export const DEFAULT_CAR_LOADOUT = Object.freeze({
   wear: 0.35,
   rimStyle: '5spoke',
   rimColor: '#c4ced8',
-  caliperColor: '#4ec0ff',
-  accentColor: '#4ec0ff',
+  caliperColor: '#00E5FF',
+  accentColor: '#00E5FF',
   boostThemeId: 'plasma-classic',
   customBoostColor: '',
   sprayDataUrl: '',
+  decals: [],
 });
 
 export function createDefaultSave() {

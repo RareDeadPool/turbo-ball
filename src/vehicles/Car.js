@@ -123,6 +123,14 @@ export class Car {
     }
   }
 
+  setPrimaryColor(hex) {
+    this._rig?.setPrimaryColor?.(hex);
+  }
+
+  setFinish(finishId) {
+    this._rig?.setFinish?.(finishId);
+  }
+
   setRimStyle(styleId) {
     this._rig?.setRimStyle?.(styleId);
   }
@@ -217,12 +225,16 @@ export class Car {
 
     // Wheel spin driven by longitudinal velocity (r = 0.402m).
     this._wheelSpin += (fwdSpeed * dt) / 0.402;
-    for (let i = 0; i < this._wheelAssemblies.length; i++) {
-      const wa = this._wheelAssemblies[i];
-      const comp = Math.max(-0.14, Math.min(0.16, (this.wheelStates[i] ?? 0) * 0.42));
-      wa.knuckle.position.y = wa.baseY + comp;
-      wa.knuckle.rotation.y = wa.isFront ? -this.steerAngle * 0.44 : 0;
-      wa.wheelSpin.rotation.x = this._wheelSpin;
+    if (this._rig?.updateWheels) {
+      this._rig.updateWheels(this.steerAngle, this._wheelSpin, this.wheelStates);
+    } else {
+      for (let i = 0; i < this._wheelAssemblies.length; i++) {
+        const wa = this._wheelAssemblies[i];
+        const comp = Math.max(-0.14, Math.min(0.16, (this.wheelStates[i] ?? 0) * 0.42));
+        wa.knuckle.position.y = wa.baseY + comp;
+        wa.knuckle.rotation.y = wa.isFront ? -this.steerAngle * 0.44 : 0;
+        wa.wheelSpin.rotation.x = this._wheelSpin;
+      }
     }
 
     // Subtle chassis squat / dive / roll on sprung body while grounded.
@@ -270,11 +282,25 @@ export class Car {
       this.rigidBody = null;
       this.collider = null;
     }
-    const geos = new Set();
-    this.mesh?.traverse((o) => {
-      if (o.geometry) geos.add(o.geometry);
-    });
-    for (const g of geos) g.dispose();
+    // Always dispose freshly projected DecalGeometry meshes & materials
+    if (this._rig?.decalGroup) {
+      for (const d of [...this._rig.decalGroup.children]) {
+        d.geometry?.dispose?.();
+        d.material?.dispose?.();
+        this._rig.decalGroup.remove(d);
+      }
+    }
+    // Only dispose non-GLB procedural geometries (GLB clones share prototype geometries!)
+    if (!this._rig?.isGLB) {
+      const geos = new Set();
+      this.mesh?.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+      });
+      for (const g of geos) {
+        g.disposeBoundsTree?.();
+        g.dispose();
+      }
+    }
     const uniqueOwned = new Set(this._ownedMaterials);
     for (const mat of uniqueOwned) mat?.dispose?.();
     this._ownedMaterials = [];

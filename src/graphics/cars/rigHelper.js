@@ -47,6 +47,9 @@ export function finalizeArsenalRig({
     pm.receiveShadow = true;
   }
   applyPaintAtlasUVs(paintableMeshes);
+  for (const pm of paintableMeshes) {
+    try { pm.geometry.computeBoundsTree?.(); } catch { /* noop */ }
+  }
 
   // Build articulated wheels & normalize bottom-of-tire to y = -0.72 relative to rigid-body center
   const wheelUnits = wheelSpecs.map((ws) => {
@@ -78,6 +81,10 @@ export function finalizeArsenalRig({
 
   const boundingBox = new THREE.Box3().setFromObject(root);
 
+  const decalGroup = new THREE.Group();
+  decalGroup.name = 'car-decals';
+  root.add(decalGroup);
+
   const shiftedThrusters = thrusters.map((t) => new THREE.Vector3(t.x, t.y, t.z));
   const { flamesGroup, boostLight, flameMats, setTheme } = buildAfterburners(shiftedThrusters, boostTheme);
   bodyGroup.add(flamesGroup, boostLight);
@@ -95,8 +102,11 @@ export function finalizeArsenalRig({
   return {
     id,
     source: `arsenal-${id}`,
+    isGLB: false,
     root,
     bodyGroup,
+    decalGroup,
+    solidMeshes: paintableMeshes,
     paintableMeshes,
     accentMeshes: [],
     wheels,
@@ -118,6 +128,12 @@ export function finalizeArsenalRig({
     hasAnimatedWheels: true,
     setRimStyle,
     setFlameTheme: setTheme,
+    setPrimaryColor(hex) {
+      paintEngine.updateConfig({ primaryColor: hex });
+    },
+    setFinish(finishId) {
+      paintEngine.updateConfig({ finish: finishId });
+    },
     setAccentColor(hex) {
       mats.accentMat.color.set(hex);
       mats.accentMat.emissive.set(hex);

@@ -747,3 +747,40 @@ button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px;
 .error-overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; background: var(--error-bg); border: 1px solid var(--error-border); text-align: center; }
 .error-overlay h1 { margin: 0; font-family: var(--font-display); font-size: 26px; }
 .error-overlay p { margin: 0; max-width: 520px; color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px; }
+
+/* ---------- GLB DRAG-AND-DROP OVERLAY & F4 DEV CALIBRATOR ---------- */
+.gg-drop-overlay {
+  position: fixed; inset: 0; z-index: 60; display: none; pointer-events: none;
+  align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+  background: rgba(9, 11, 16, 0.82); border: 3px dashed var(--secondary);
+}
+.gg-drop-overlay.is-active { display: flex; }
+.gg-drop-overlay h2 {
+  margin: 0; font-family: var(--font-display); font-size: 46px; font-weight: 800;
+  font-style: italic; color: var(--secondary); letter-spacing: 0.08em;
+}
+.gg-drop-overlay p { margin: 0; font-family: var(--font-mono); font-size: 12px; color: #fff; }
+
+.gg-cal-drawer {
+  position: fixed; left: 74px; bottom: 68px; z-index: 35; width: 280px; padding: 12px;
+  display: none; flex-direction: column; gap: 8px; pointer-events: auto;
+  background: rgba(11, 15, 23, 0.96); border: 1px solid var(--secondary);
+}
+.gg-cal-drawer.is-open { display: flex; }
+.gg-cal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--font-display); font-size: 15px; font-weight: 800; color: var(--secondary); letter-spacing: 0.1em;
+}
+.gg-rot-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.gg-src-pill {
+  padding: 2px 7px; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+  border: 1px solid var(--outline); color: var(--secondary); background: var(--surface);
+}
+.gg-src-pill.is-fallback { color: var(--primary); }
+.gg-toast {
+  position: fixed; top: 68px; left: 50%; transform: translateX(-50%) skewX(var(--skew));
+  z-index: 70; padding: 7px 18px; background: var(--primary); color: var(--on-primary);
+  font-family: var(--font-display); font-size: 15px; font-weight: 800; letter-spacing: 0.08em;
+  display: none; pointer-events: none;
+}
+.gg-toast.is-open { display: block; }

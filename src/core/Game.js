@@ -35,10 +35,14 @@ import { BOT_NAMES, getKickoffFormation, getShowcaseSpawn } from '../game/SpawnF
 import { TeamAIController } from '../ai/TeamAIController.js';
 import { HUDController } from '../ui/HUDController.js';
 import { ArsenalGarage } from '../ui/ArsenalGarage.js';
-import { buildArsenalCar } from '../graphics/cars/CarRegistry.js';
+import { resolveCarRig } from '../graphics/cars/CarRegistry.js';
+import { GLBCarLoader } from '../graphics/cars/GLBCarLoader.js';
+import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
+import { autoRigGLBCar } from '../graphics/cars/CarAutoRigger.js';
 
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
-const BOT_CAR_POOL = ['interceptor', 'apex-x', 'juggernaut', 'warhog', 'hellfire', 'valkyrie', 'phantom', 'terminator'];
+// Prioritize the 4 real installed .glb cars in 1v1/2v2 before cycling fallbacks
+const BOT_CAR_POOL = ['scorpion', 'apex_x', 'ronin', 'terminator', 'ripper', 'marauder', 'vulcan', 'aftershock'];
 const BOT_LIVERIES = ['dual-stripes', 'gt-offset', 'cyber-hex', 'shards', 'lightning', 'checkered', 'hazard'];
 const BOT_FINISHES = ['satin', 'metallic', 'gloss', 'titanium', 'carbon'];
 const BOT_RIMS = ['5spoke', 'turbine', 'cyberblade', 'beadlock'];
@@ -377,22 +381,38 @@ export class Game {
       resolvedAccent = resolvedLoadout.accentColor;
     }
 
-    const model = buildArsenalCar(resolvedCarId, {
-      ...resolvedLoadout,
-      anisotropy: this.quality.anisotropy,
-    });
+    let model;
+    const customDropped = !isBot ? this.garage?.getCustomGLB?.() : null;
+    if (!isBot && customDropped?.file && resolvedCarId === '__custom__') {
+      const loaded = await GLBCarLoader.loadFromFile(customDropped.file);
+      model = autoRigGLBCar('__custom__', loaded.scene, {
+        calibration: customDropped.calibration,
+        config: resolvedLoadout,
+        targetLength: 4.55,
+      });
+    } else {
+      const calOverride = !isBot ? this.garage?.getCalibrationOverride?.(resolvedCarId) : null;
+      model = await resolveCarRig(
+        resolvedCarId,
+        { ...resolvedLoadout, anisotropy: this.quality.anisotropy },
+        calOverride,
+      );
+    }
+
     const car = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
       id,
       name,
       isBot,
       team,
-      color: resolvedLoadout.primaryColor,
+      color: resolvedLoadout.primaryColor || (team === 'blue' ? '#146ee0' : '#e85d14'),
       accentColor: resolvedAccent,
       spawn,
       model,
     });
-    if (!isBot && resolvedLoadout.sprayDataUrl) {
-      car.paintEngine?.loadSprayDataURL(resolvedLoadout.sprayDataUrl);
+    if (!isBot && Array.isArray(resolvedLoadout.decals) && resolvedLoadout.decals.length > 0) {
+      applyDecalsToRig(model, resolvedLoadout.decals);
+    } else if (!isBot && resolvedLoadout.sprayDataUrl && car.paintEngine) {
+      car.paintEngine.loadSprayDataURL(resolvedLoadout.sprayDataUrl);
     }
     this.sceneManager.add(car.mesh, 'gameplay');
 
@@ -1273,6 +1293,7 @@ export class Game {
     this.input?.dispose(); this.input = null;
     this.audio?.dispose(); this.audio = null;
     this.garage?.dispose(); this.garage = null;
+    GLBCarLoader.dispose();
     this.clearCars();
     this.ball?.dispose(); this.ball = null;
     this.particles?.dispose(); this.particles = null;

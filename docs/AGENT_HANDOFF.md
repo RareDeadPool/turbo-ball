@@ -275,3 +275,32 @@ Rollback checkpoints: `checkpoint/pre-v14-complete-game` (`b9371f6`), `checkpoin
 - `npm run build` exited `0` (`76` modules, `614 ms`), `dist/assets/ui/mode_*.png` verified present.
 - Node test verified `SaveManager` win streak, best streak, career level, and tier calculation (`ok: true`).
 - Live Chrome visual verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
+
+---
+
+## v1.3.0 — Production `.glb` Vehicle Pipeline, Auto-Rigger, GSAP & BVH Decals
+
+### Installed Dependencies & Local Assets
+- `gsap` (`^3.15.1`) and `three-mesh-bvh` (`^0.10.1`).
+- Copied Three.js glTF Draco decoders into `public/draco/` (`draco_decoder.js`, `draco_decoder.wasm`, `draco_wasm_wrapper.js`) with gstatic CDN fallback.
+- Copied the 4 uploaded `.glb` vehicles into `public/models/cars/` (documented in `public/models/cars/README.txt`):
+  - `terminator.glb` (Dominus, `2.39×1.27×4.55 m`, 4 pivot wheels, 3 BVH paint meshes)
+  - `scorpion.glb` (Fortnite Scorpion, `2.35×1.55×4.55 m`, 4 bone-rigged `SkinnedMesh` wheels)
+  - `apex_x.glb` (Octane, `2.36×2.02×4.55 m`, 4 pivot wheels, 3 BVH paint meshes)
+  - `ronin.glb` (Rocket Bunny MX-5 NA, `2.20×1.36×4.55 m`, 4 pivot wheels, 7 BVH paint meshes; `shadow_gnd` and floating `TexBlendObj_*` helper quads auto-hidden)
+- Remaining 4 slots (`ripper.glb`, `marauder.glb`, `vulcan.glb`, `aftershock.glb`) gracefully fall back to procedural models until dropped into `public/models/cars/`.
+
+### New & Upgraded Modules
+- `src/graphics/cars/GLBCarLoader.js` — Singleton `GLTFLoader` + `DRACOLoader` + `MeshoptDecoder`, Vite SPA `text/html` 404 check, prototype caching, `SkeletonUtils.clone()` (safe for multi-car `SkinnedMesh` matches), local `File`/Blob URL drag-and-drop loader, global `three-mesh-bvh` patching.
+- `src/graphics/cars/CarAutoRigger.js` — Filters hidden shadow/atlas helper meshes (`SHADOW_RE`), normalizes orientation/scale/center/grounding via `computeVisibleBox` (`minY = -0.722`), auto-detects both bone-rigged (`SkinnedMesh`, ignoring `*_end_*` leaf bones) and static group/spatial wheels, classifies PBR materials (`bodyPaint`, `glass`, `rims`, `calipers`, `tires`, `lights`, `trim`) with per-instance cloning, computes BVH bounds trees on static `bodyPaint` meshes, attaches twin plasma afterburners, supports `Alt+Click` paintable overrides, and exposes live `applyCalibration` + `getCalibrationJSON`.
+- `src/graphics/GarageAnimator.js` — GSAP `power3.out` camera/target transitions and `bounce.out` weighted car-swap drop-in + spotlight pulse.
+- `src/graphics/paint/SprayPaintTool.js` — Upgraded to universal `three-mesh-bvh` (`firstHitOnly`) + `DecalGeometry` (`polygonOffset: true`) with cached alpha brush/stencil textures, `L ↔ R` mirror symmetry, eraser, Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), 240-decal cap, `Alt+Click` mesh tagger, and compact JSON descriptor persistence (`SaveManager` `decals[]`).
+- `src/graphics/cars/CarRegistry.js` — Updated all 8 slots (`terminator`, `scorpion`, `apex_x`, `ronin`, `ripper`, `marauder`, `vulcan`, `aftershock`) with legacy aliases, `rotationY: -Math.PI/2` calibration for `terminator.glb` & `apex_x.glb`, and async `resolveCarRig`.
+- `src/vehicles/Car.js` — Calls `rig.updateWheels(...)` for bone/pivot rigs and skips disposing shared `.glb` prototype geometries while always disposing decals and cloned instance materials.
+- `src/ui/ArsenalGarage.js` & `src/core/Game.js` & `styles/main.css` — Wired `resolveCarRig`, GSAP cinematics, drag-and-drop `.glb` importer (playable immediately when equipped!), `F4` Dev Calibration drawer (`COPY CAR CONFIG JSON`), and lightweight decal replay in `1v1`/`2v2`/`Freeplay` (`BOT_CAR_POOL` prioritizes the 4 real `.glb` cars).
+
+### Known Limitation & Verification
+- `npm run build` passed (`142` modules, `720 ms`, Draco assets bundled cleanly).
+- Real-GLB Node audit parsed all 4 actual binary `.glb` files via `GLTFLoader.parse`: **4/4 symmetric wheels, `minY: -0.722`, length `4.55 m`, independent cloned materials, and real `DecalGeometry` clipping (`81` tris on `terminator.glb`, `282` tris on `apex_x.glb`)**.
+- Note: `scorpion.glb` uses `SkinnedMesh` geometry, so bone wheels spin/steer and PBR paint/finish controls work, while static `DecalGeometry` decals and BVH bounds trees are skipped on `SkinnedMesh` objects.
+- Live Chrome screenshot/console verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
