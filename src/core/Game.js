@@ -36,7 +36,9 @@ import { TeamAIController } from '../ai/TeamAIController.js';
 import { HUDController } from '../ui/HUDController.js';
 import { ArsenalGarage } from '../ui/ArsenalGarage.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
+import { SnapshotBuffer } from '../net/SnapshotBuffer.js';
 import { MultiplayerOverlay } from '../ui/MultiplayerOverlay.js';
+import { MatchLoadingScreen } from '../ui/LoadingScreens.js';
 import { resolveCarRig } from '../graphics/cars/CarRegistry.js';
 import { GLBCarLoader } from '../graphics/cars/GLBCarLoader.js';
 import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
@@ -99,6 +101,7 @@ export class Game {
     this.garage = null;
     this.mp = null;
     this.mpOverlay = null;
+    this.matchLoader = null;
     this.loop = null;
 
     this.isMultiplayer = false;
@@ -112,6 +115,7 @@ export class Game {
     this._mpInputAccum = 0;
     this._mpLastSnapAt = 0;
     this._mpFirstSnap = true;
+    this._snapBuffer = new SnapshotBuffer({ renderDelayMs: 75, maxSnapshots: 16, maxExtrapMs: 120 });
     this._mpMatchQueue = Promise.resolve();
 
     // Active spawned car entries: [{ id, car, controller, trail, controls }]
@@ -170,11 +174,12 @@ export class Game {
     return this.playerEntry?.controller ?? null;
   }
 
-  async init() {
+  async init({ onProgress = () => {} } = {}) {
     if (this.disposed) throw new Error('Cannot initialize a disposed Game instance.');
     if (this.initialized) return;
 
     try {
+      onProgress(10, 'INITIALIZING INPUT & AUDIO...');
       this.input = new InputManager({ bindings: CONFIG.input.bindings });
       this.hud = new HUDController(this.container, this.save, {
         onLaunchMatch: (opts) => this.launchMatch(opts),
@@ -191,11 +196,13 @@ export class Game {
         onCycleQuality: () => this.cycleQuality(),
       });
       this.hud.setStatus('Loading Glacial Dome...');
+      this.matchLoader = new MatchLoadingScreen(this.hud.root);
 
       this.audio = new AudioManager();
       this.audio.setVolume(this.save.settings.volume);
       this.audio.setMuted(this.save.settings.muted);
 
+      onProgress(22, 'INITIALIZING WEBGL2 RENDERER...');
       this.renderer = new Renderer(this.container, CONFIG.renderer, this.quality);
       this.sceneManager = new SceneManager(CONFIG.scene);
       this.camera = new Camera({
@@ -231,6 +238,7 @@ export class Game {
         }),
       );
 
+      onProgress(36, 'BUILDING GLACIAL DOME ARENA...');
       this._arenaData = buildArenaGeometry(PHYSICS_CONFIG.arena);
       this._goalSensorSpecs = getGoalSensorSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.ball.radius);
       this._boostPadSpecs = getBoostPadSpecs(PHYSICS_CONFIG.arena, PHYSICS_CONFIG.boostPads);
@@ -294,6 +302,7 @@ export class Game {
       this.sceneManager.add(this.supersonicTrailL.mesh, 'gameplay');
       this.sceneManager.add(this.supersonicTrailR.mesh, 'gameplay');
 
+      onProgress(56, 'INITIALIZING RAPIER 3D PHYSICS...');
       this.physics = new PhysicsWorld(PHYSICS_CONFIG);
       await this.physics.init();
       if (this.disposed) {
@@ -303,6 +312,7 @@ export class Game {
 
       this.physics.createArenaTrimesh(this._arenaData.collider, PHYSICS_CONFIG.arena);
 
+      onProgress(70, 'LOADING MATCH BALL & SENSORS...');
       this.ball = new Ball(this.physics, PHYSICS_CONFIG.ball, {
         anisotropy: this.quality.anisotropy,
       });
@@ -356,7 +366,9 @@ export class Game {
       this.mp.on('returnedToLobby', () => this._exitMultiplayerToParty());
 
       // Build live 3D MAIN_MENU showcase car on center ice
+      onProgress(86, 'COMPILING PBR MATERIALS & VEHICLE RIG...');
       await this._spawnShowcaseScene();
+      onProgress(95, 'WARMING UP SHADERS...');
       this.hud.setGameState(GAME_STATES.MAIN_MENU, false);
       this.hud.setStatus('Glacial Dome Ready');
 
@@ -546,7 +558,18 @@ export class Game {
     this._mpInputAccum = 0;
     this._mpLastSnapAt = performance.now();
     this._mpFirstSnap = true;
+    this._snapBuffer.clear();
     this._botSpawnCounter = 0;
+
+    const modeTag = info.partyCode
+      ? `PARTY ${info.partyCode} // ${info.mode.toUpperCase()} • ${Math.floor((info.durationSeconds || 180) / 60)}:00`
+      : `ONLINE ${info.mode.toUpperCase()} // ${Math.floor((info.durationSeconds || 180) / 60)}:00`;
+    this.matchLoader?.show({
+      modeLabel: modeTag,
+      blue: info.roster.filter((r) => r.team === 'blue'),
+      orange: info.roster.filter((r) => r.team === 'orange'),
+      status: 'SYNCING ARENA & PLAYER RIGS...',
+    });
 
     this.clearCars();
     this.ball.mesh.visible = true;
@@ -555,8 +578,13 @@ export class Game {
     for (const spec of this._boostPadSpecs) this.stadium?.setBoostPadActive(spec.id, true);
 
     const defaultSpawn = getShowcaseSpawn();
-    for (const r of info.roster) {
+    for (let i = 0; i < info.roster.length; i++) {
+      const r = info.roster[i];
       const isLocal = r.id === info.youId;
+      this.matchLoader?.setProgress(
+        22 + Math.round(((i + 1) / info.roster.length) * 62),
+        `LOADING ${r.name}...`,
+      );
       const entry = await this.spawnCar({
         id: r.id,
         name: r.name,
@@ -579,6 +607,7 @@ export class Game {
       info.partyCode ? `Party ${info.partyCode} · ${info.mode.toUpperCase()}` : `Online ${info.mode.toUpperCase()}`,
     );
     this._pushHudUpdate();
+    await this.matchLoader?.hide({ minDurationMs: 650 });
   }
 
   _applyNetworkSnapshot(snap) {
@@ -586,6 +615,7 @@ export class Game {
     const snapInstant = this._mpFirstSnap;
     this._mpFirstSnap = false;
     this._mpLastSnapAt = performance.now();
+    this._snapBuffer.push(snap, this._mpLastSnapAt);
 
     if (snap.sc) {
       this._mpScores = { blue: snap.sc[0], orange: snap.sc[1] };
@@ -595,14 +625,13 @@ export class Game {
     this._mpOvertime = Boolean(snap.ot);
     if (Array.isArray(snap.stats)) this._mpStats = snap.stats;
 
-    if (snap.ball && this.ball) {
-      this.ball.applyNetworkState(snap.ball, snapInstant);
-    }
-
-    if (Array.isArray(snap.cars)) {
-      for (const cs of snap.cars) {
-        const entry = this.carEntries.find((e) => e.id === cs.id);
-        entry?.car.applyNetworkState(cs, snapInstant);
+    if (snapInstant) {
+      if (snap.ball && this.ball) this.ball.applyNetworkState(snap.ball, true);
+      if (Array.isArray(snap.cars)) {
+        for (const cs of snap.cars) {
+          const entry = this.carEntries.find((e) => e.id === cs.id);
+          entry?.car.applyNetworkState(cs, true);
+        }
       }
     }
 
@@ -713,6 +742,7 @@ export class Game {
             this.audio?.playImpact(ev.s * 0.85);
             break;
           case 'kickoffReset':
+            this._snapBuffer.clear();
             this.ballTrail?.clear();
             for (const entry of this.carEntries) entry.trail?.clear();
             this.supersonicTrailL?.clear();
@@ -855,17 +885,34 @@ export class Game {
     const defaultSpawn = getShowcaseSpawn();
 
     const rosterDefs = [
-      { id: 'car-player', name: 'PLAYER', team: this._playerTeam, isBot: false, accentColor: this._accentPreset.hex },
+      { id: 'car-player', name: this.save.settings.playerName || 'PLAYER', team: this._playerTeam, isBot: false, accentColor: this._accentPreset.hex, carId: this.save.selectedCarId },
     ];
     if (mode === '1v1') {
-      rosterDefs.push({ id: 'car-bot-0', name: BOT_NAMES[0], team: enemyTeam, isBot: true, accentColor: enemyAccent });
+      rosterDefs.push({ id: 'car-bot-0', name: BOT_NAMES[0], team: enemyTeam, isBot: true, accentColor: enemyAccent, carId: BOT_CAR_POOL[0] });
     } else if (mode === '2v2') {
-      rosterDefs.push({ id: 'car-ally-0', name: BOT_NAMES[1], team: this._playerTeam, isBot: true, accentColor: allyAccent });
-      rosterDefs.push({ id: 'car-bot-0', name: BOT_NAMES[0], team: enemyTeam, isBot: true, accentColor: enemyAccent });
-      rosterDefs.push({ id: 'car-bot-1', name: BOT_NAMES[2], team: enemyTeam, isBot: true, accentColor: enemyAccent });
+      rosterDefs.push({ id: 'car-ally-0', name: BOT_NAMES[1], team: this._playerTeam, isBot: true, accentColor: allyAccent, carId: BOT_CAR_POOL[1] });
+      rosterDefs.push({ id: 'car-bot-0', name: BOT_NAMES[0], team: enemyTeam, isBot: true, accentColor: enemyAccent, carId: BOT_CAR_POOL[2] });
+      rosterDefs.push({ id: 'car-bot-1', name: BOT_NAMES[2], team: enemyTeam, isBot: true, accentColor: enemyAccent, carId: BOT_CAR_POOL[3] });
     }
 
-    for (const def of rosterDefs) {
+    const durLbl = `${Math.floor(durationSeconds / 60)}:${String(durationSeconds % 60).padStart(2, '0')}`;
+    const modeTag =
+      mode === 'freeplay'
+        ? 'FREEPLAY // OPEN PITCH • ∞ BOOST'
+        : `${mode.toUpperCase()} ${mode === '2v2' ? 'DOUBLES' : 'DUEL'} // ${this.teamAI.difficulty.label.toUpperCase()} BOTS • ${durLbl}`;
+    this.matchLoader?.show({
+      modeLabel: modeTag,
+      blue: rosterDefs.filter((r) => r.team === 'blue'),
+      orange: rosterDefs.filter((r) => r.team === 'orange'),
+      status: 'LOADING ARENA SHADERS...',
+    });
+
+    for (let i = 0; i < rosterDefs.length; i++) {
+      const def = rosterDefs[i];
+      this.matchLoader?.setProgress(
+        24 + Math.round(((i + 1) / rosterDefs.length) * 64),
+        `PREPARING ${def.name}...`,
+      );
       const entry = await this.spawnCar({ ...def, spawn: defaultSpawn, forceTeamColors: mode === '2v2' });
       if (!def.isBot) this.playerEntry = entry;
     }
@@ -881,6 +928,7 @@ export class Game {
     this.setCameraMode('chase');
     this.hud?.setStatus(mode === 'freeplay' ? 'Freeplay' : `${mode.toUpperCase()} vs ${this.teamAI.difficulty.label}`);
     this._pushHudUpdate();
+    await this.matchLoader?.hide({ minDurationMs: 620 });
   }
 
   restartCurrentMatch() {
@@ -1601,17 +1649,34 @@ export class Game {
       this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
       return;
     }
-    const renderAlpha = this.isMultiplayer
-      ? Math.max(0, Math.min(1, (performance.now() - this._mpLastSnapAt) / 33.3))
-      : alpha;
-    const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
     const visualDt = Math.min(0.05, PHYSICS_CONFIG.fixedTimeStep);
-    if (this.ball?.mesh.visible) this.ball.syncVisual(renderAlpha, visualDt);
+    if (this.isMultiplayer) {
+      const sampled = this._snapBuffer.sample(performance.now());
+      if (sampled) {
+        if (sampled.ball && this.ball) this.ball.applyNetworkState(sampled.ball, true);
+        if (Array.isArray(sampled.cars)) {
+          for (const cs of sampled.cars) {
+            const entry = this.carEntries.find((e) => e.id === cs.id);
+            entry?.car.applyNetworkState(cs, true);
+          }
+        }
+      }
+      const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
+      if (this.ball?.mesh.visible) this.ball.syncVisual(1, visualDt);
+      for (const entry of this.carEntries) {
+        entry.car.syncVisual(1, visualDt, entry === this.playerEntry ? controls : {});
+      }
+      this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
+      return;
+    }
+
+    const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
+    if (this.ball?.mesh.visible) this.ball.syncVisual(alpha, visualDt);
     for (const entry of this.carEntries) {
       const c = entry.car.isBot
         ? (this._activeBotControls.get(entry.id) ?? {})
         : entry === this.playerEntry ? controls : {};
-      entry.car.syncVisual(renderAlpha, visualDt, this.fsm.state === GAME_STATES.MAIN_MENU ? {} : c);
+      entry.car.syncVisual(alpha, visualDt, this.fsm.state === GAME_STATES.MAIN_MENU ? {} : c);
     }
     this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
   }
@@ -1655,6 +1720,7 @@ export class Game {
     this.input?.dispose(); this.input = null;
     this.audio?.dispose(); this.audio = null;
     this.garage?.dispose(); this.garage = null;
+    this.matchLoader?.dispose(); this.matchLoader = null;
     this.mpOverlay?.dispose(); this.mpOverlay = null;
     this.mp?.disconnect(); this.mp = null;
     GLBCarLoader.dispose();

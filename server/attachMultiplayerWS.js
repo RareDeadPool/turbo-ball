@@ -25,6 +25,7 @@ export function attachMultiplayerWS(httpServer, { path = '/ws' } = {}) {
 
   wss.on('connection', (ws) => {
     const client = manager.registerClient(ws);
+    if (!client) return;
     ws.isAlive = true;
     ws.on('pong', () => {
       ws.isAlive = true;
@@ -64,8 +65,7 @@ export function attachMultiplayerWS(httpServer, { path = '/ws' } = {}) {
   const close = () => {
     clearInterval(hb);
     httpServer.off('upgrade', onUpgrade);
-    for (const m of manager.matches.values()) m.sim?.dispose();
-    manager.matches.clear();
+    manager.dispose();
     wss.close();
   };
 

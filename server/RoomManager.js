@@ -1,11 +1,15 @@
 import crypto from 'node:crypto';
 import { BOT_NAMES } from '../src/game/SpawnFormations.js';
-import { SimMatch } from './SimMatch.js';
+import { InMemoryClusterAdapter } from './ClusterAdapter.js';
+import { MatchWorkerPool } from './WorkerPool.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ALLOWED_MODES = new Set(['1v1', '2v2']);
 const ALLOWED_DURATIONS = new Set([120, 180, 300]);
 const ALLOWED_DIFFICULTIES = new Set(['rookie', 'pro', 'allstar']);
+const MAX_CLIENTS_PER_NODE = Number(process.env.MAX_CLIENTS_PER_NODE || 5000);
+const MAX_MATCHES_PER_NODE = Number(process.env.MAX_MATCHES_PER_NODE || 1000);
+const SLOW_CLIENT_BUFFER_BYTES = 64 * 1024;
 
 function sanitizeName(raw, fallback) {
   const cleaned = String(raw ?? '')
@@ -16,8 +20,10 @@ function sanitizeName(raw, fallback) {
   return cleaned || fallback;
 }
 
-function sendJson(ws, payload) {
+function sendJson(ws, payload, { droppable = false } = {}) {
   if (!ws || ws.readyState !== 1) return;
+  // Backpressure guard: drop non-critical snapshots if client socket is congested
+  if (droppable && ws.bufferedAmount > SLOW_CLIENT_BUFFER_BYTES) return;
   try {
     ws.send(JSON.stringify(payload));
   } catch {
@@ -26,29 +32,41 @@ function sendJson(ws, payload) {
 }
 
 /**
- * Coordinates both TurboBall multiplayer flows:
- * 1) Random Online Matchmaking queues (1v1 / 2v2, with optional fill-with-bots)
- * 2) Private Party rooms with friends (shareable 6-char code, teams, host controls, ready check)
+ * Horizontally scalable room & matchmaking coordinator:
+ * - Offloads Rapier 3D match simulations onto dedicated worker threads (`MatchWorkerPool`)
+ * - Uses O(1) Map-backed queues via pluggable `ClusterAdapter` (Redis/NATS swap-ready)
+ * - Coalesces public stats broadcasts (1s timer — eliminates O(N^2) connect storms)
+ * - Drops congested snapshots per-socket & enforces configurable node capacity caps
  */
 export class RoomManager {
-  constructor() {
-    this.clients = new Map(); // clientId -> { id, name, carId, accentColor, ws, roomCode, queueMode, joinedAt }
-    this.parties = new Map(); // code -> party object
-    this.matches = new Map(); // matchId -> { id, kind, partyCode, sim, clientIds: Set<string>, mode }
-    this.queues = {
-      '1v1': [], // clientId[]
-      '2v2': [],
-    };
-    this._queueStartedAt = { '1v1': 0, '2v2': 0 };
+  constructor({ adapter = new InMemoryClusterAdapter(), workerPool = new MatchWorkerPool() } = {}) {
+    this.adapter = adapter;
+    this.pool = workerPool;
+    this.clients = new Map();
+    this.parties = adapter.parties;
+    this.matches = new Map(); // matchId -> { id, kind, partyCode, mode, clientIds: Set<string>, starting }
+
+    this._statsDirty = false;
+    this._statsTimer = setInterval(() => {
+      if (!this._statsDirty) return;
+      this._statsDirty = false;
+      this._flushPublicStats();
+    }, 1000);
   }
 
   registerClient(ws) {
+    if (this.clients.size >= MAX_CLIENTS_PER_NODE) {
+      sendJson(ws, { type: 'error', message: 'Region server is at capacity. Please retry shortly.' });
+      try { ws.close(1013, 'Capacity limit'); } catch { /* ignore */ }
+      return null;
+    }
+
     const id = `p_${crypto.randomBytes(4).toString('hex')}`;
     const client = {
       id,
       name: `DRIVER_${id.slice(2, 6).toUpperCase()}`,
       carId: 'terminator',
-      accentColor: '#00e5ff',
+      accentColor: '#38bdf8',
       ws,
       roomCode: null,
       queueMode: null,
@@ -56,7 +74,7 @@ export class RoomManager {
     };
     this.clients.set(id, client);
     sendJson(ws, { type: 'welcome', id, name: client.name, stats: this.getPublicStats() });
-    this.broadcastPublicStats();
+    this._markStatsDirty();
     return client;
   }
 
@@ -67,25 +85,37 @@ export class RoomManager {
     this._leaveParty(client, false);
     this._leaveMatch(client);
     this.clients.delete(clientId);
-    this.broadcastPublicStats();
+    this._markStatsDirty();
   }
 
   getPublicStats() {
     return {
       online: this.clients.size,
       matches: this.matches.size,
+      workers: this.pool.workerCount,
       queues: {
-        '1v1': this.queues['1v1'].length,
-        '2v2': this.queues['2v2'].length,
+        '1v1': this.adapter.queueSize('1v1'),
+        '2v2': this.adapter.queueSize('2v2'),
       },
     };
   }
 
-  broadcastPublicStats() {
-    const payload = { type: 'stats', stats: this.getPublicStats() };
+  _markStatsDirty() {
+    this._statsDirty = true;
+  }
+
+  _flushPublicStats() {
+    if (this.clients.size === 0) return;
+    const raw = JSON.stringify({ type: 'stats', stats: this.getPublicStats() });
     for (const c of this.clients.values()) {
-      sendJson(c.ws, payload);
+      if (c.ws?.readyState === 1 && c.ws.bufferedAmount <= SLOW_CLIENT_BUFFER_BYTES) {
+        try { c.ws.send(raw); } catch { /* ignore */ }
+      }
     }
+  }
+
+  broadcastPublicStats() {
+    this._markStatsDirty();
   }
 
   handleMessage(clientId, msg) {
@@ -112,7 +142,7 @@ export class RoomManager {
       case 'queue:leave':
         this._removeFromQueue(client);
         sendJson(client.ws, { type: 'queue:status', active: false });
-        this.broadcastPublicStats();
+        this._markStatsDirty();
         break;
       case 'queue:fill_bots':
         this._startQueuedWithBots(client);
@@ -150,8 +180,10 @@ export class RoomManager {
       // ---------- 3. LIVE MATCH INPUT / EXIT ----------
       case 'input':
         if (client.matchId) {
-          const m = this.matches.get(client.matchId);
-          m?.sim?.applyClientInput(client.id, msg);
+          this.pool.sendInput(client.matchId, client.id, {
+            controls: msg.controls,
+            jumpSeq: msg.jumpSeq,
+          });
         }
         break;
       case 'match:leave':
@@ -169,20 +201,16 @@ export class RoomManager {
     this._leaveMatch(client);
     this._removeFromQueue(client);
 
-    const q = this.queues[mode];
-    if (q.length === 0) this._queueStartedAt[mode] = Date.now();
-    q.push(client.id);
+    this.adapter.enqueue(mode, client.id);
     client.queueMode = mode;
 
     const needed = mode === '2v2' ? 4 : 2;
     this._broadcastQueueStatus(mode);
-    this.broadcastPublicStats();
+    this._markStatsDirty();
 
-    if (q.length >= needed) {
-      const matchedIds = q.splice(0, needed);
-      const matchedClients = matchedIds
-        .map((id) => this.clients.get(id))
-        .filter(Boolean);
+    if (this.adapter.queueSize(mode) >= needed) {
+      const matchedIds = this.adapter.popBatch(mode, needed);
+      const matchedClients = matchedIds.map((id) => this.clients.get(id)).filter(Boolean);
       for (const mc of matchedClients) mc.queueMode = null;
       this._launchMatch({
         kind: 'quick',
@@ -193,16 +221,15 @@ export class RoomManager {
         humanClients: matchedClients,
         fillBots: false,
       });
-      this.broadcastPublicStats();
+      this._markStatsDirty();
     }
   }
 
   _startQueuedWithBots(client) {
     const mode = client.queueMode;
     if (!mode) return;
-    const q = this.queues[mode];
     const needed = mode === '2v2' ? 4 : 2;
-    const groupIds = q.splice(0, needed);
+    const groupIds = this.adapter.popBatch(mode, needed);
     const group = groupIds.map((id) => this.clients.get(id)).filter(Boolean);
     for (const c of group) c.queueMode = null;
     if (group.length === 0) return;
@@ -216,33 +243,26 @@ export class RoomManager {
       humanClients: group,
       fillBots: true,
     });
-    this.broadcastPublicStats();
+    this._markStatsDirty();
   }
 
   _removeFromQueue(client) {
     if (!client.queueMode) return;
     const mode = client.queueMode;
-    const q = this.queues[mode];
-    const idx = q.indexOf(client.id);
-    if (idx !== -1) q.splice(idx, 1);
+    this.adapter.dequeue(mode, client.id);
     client.queueMode = null;
     this._broadcastQueueStatus(mode);
   }
 
   _broadcastQueueStatus(mode) {
-    const q = this.queues[mode];
+    const ids = this.adapter.listQueueIds(mode);
+    const count = ids.length;
     const needed = mode === '2v2' ? 4 : 2;
-    for (const id of q) {
+    const startedAt = this.adapter.oldestEnqueuedAt(mode);
+    for (const id of ids) {
       const c = this.clients.get(id);
       if (c) {
-        sendJson(c.ws, {
-          type: 'queue:status',
-          active: true,
-          mode,
-          count: q.length,
-          needed,
-          startedAt: this._queueStartedAt[mode],
-        });
+        sendJson(c.ws, { type: 'queue:status', active: true, mode, count, needed, startedAt });
       }
     }
   }
@@ -276,9 +296,7 @@ export class RoomManager {
       difficulty,
       fillBots: opts.fillBots !== false,
       inMatch: false,
-      members: [
-        { id: client.id, team: 'blue', ready: true },
-      ],
+      members: [{ id: client.id, team: 'blue', ready: true }],
     };
     this.parties.set(code, party);
     client.roomCode = code;
@@ -349,7 +367,6 @@ export class RoomManager {
     if (ALLOWED_MODES.has(msg.mode)) {
       party.mode = msg.mode;
       const maxPerTeam = party.mode === '2v2' ? 2 : 1;
-      // Re-balance gracefully when switching 2v2 -> 1v1
       if (party.mode === '1v1') {
         let b = 0;
         let o = 0;
@@ -436,7 +453,7 @@ export class RoomManager {
       fillBots: party.fillBots,
     });
     this._broadcastParty(party.code);
-    this.broadcastPublicStats();
+    this._markStatsDirty();
   }
 
   _returnToParty(client) {
@@ -472,7 +489,7 @@ export class RoomManager {
             id: m.id,
             name: c?.name ?? 'DRIVER',
             carId: c?.carId ?? 'terminator',
-            accentColor: c?.accentColor ?? '#00e5ff',
+            accentColor: c?.accentColor ?? '#38bdf8',
             team: m.team,
             ready: Boolean(m.ready),
             isHost: m.id === party.hostId,
@@ -486,7 +503,7 @@ export class RoomManager {
     }
   }
 
-  async _launchMatch({
+  _launchMatch({
     kind,
     partyCode,
     mode,
@@ -497,9 +514,20 @@ export class RoomManager {
     orangeHumans = null,
     fillBots = true,
   }) {
+    if (this.matches.size >= MAX_MATCHES_PER_NODE) {
+      const targets = humanClients ?? [...(blueHumans ?? []), ...(orangeHumans ?? [])];
+      for (const c of targets) {
+        sendJson(c.ws, { type: 'error', message: 'All arena servers are currently full. Try again shortly.' });
+      }
+      if (partyCode && this.parties.has(partyCode)) {
+        this.parties.get(partyCode).inMatch = false;
+      }
+      return;
+    }
+
     const maxPerTeam = mode === '2v2' ? 2 : 1;
-    let blues = blueHumans ? [...blueHumans] : [];
-    let oranges = orangeHumans ? [...orangeHumans] : [];
+    const blues = blueHumans ? [...blueHumans] : [];
+    const oranges = orangeHumans ? [...orangeHumans] : [];
 
     if (humanClients) {
       humanClients.forEach((c, idx) => {
@@ -530,7 +558,7 @@ export class RoomManager {
         isBot: true,
         clientId: null,
         carId: null,
-        accentColor: team === 'blue' ? '#4ec0ff' : '#ffa247',
+        accentColor: team === 'blue' ? '#38bdf8' : '#ff5a00',
       });
     };
 
@@ -546,55 +574,75 @@ export class RoomManager {
       kind,
       partyCode,
       mode,
-      sim: null,
       clientIds: new Set(allHumans.map((c) => c.id)),
+      ready: false,
     };
     this.matches.set(matchId, matchEntry);
-
     for (const c of allHumans) c.matchId = matchId;
 
-    const sim = new SimMatch({
-      mode,
-      durationSeconds,
-      difficulty,
-      roster,
-      onSnapshot: (snap) => {
-        for (const cid of matchEntry.clientIds) {
-          const c = this.clients.get(cid);
-          if (c) sendJson(c.ws, snap);
-        }
+    this.pool.createMatch(
+      matchId,
+      { mode, durationSeconds, difficulty, roster },
+      {
+        onReady: (manifest) => {
+          if (!this.matches.has(matchId) || matchEntry.clientIds.size === 0) {
+            this.pool.disposeMatch(matchId);
+            this.matches.delete(matchId);
+            return;
+          }
+          matchEntry.ready = true;
+          for (const cid of matchEntry.clientIds) {
+            const c = this.clients.get(cid);
+            if (!c) continue;
+            const you = manifest.find((r) => r.clientId === cid);
+            sendJson(c.ws, {
+              type: 'match:start',
+              matchId,
+              kind,
+              partyCode,
+              mode,
+              durationSeconds,
+              youId: you?.id ?? null,
+              youTeam: you?.team ?? 'blue',
+              roster: manifest,
+            });
+          }
+        },
+        onSnapshot: (snap) => {
+          if (!matchEntry.ready) return;
+          // Serialize once per match & drop only for congested sockets
+          const raw = JSON.stringify(snap);
+          const hasEvents = Array.isArray(snap.events) && snap.events.length > 0;
+          for (const cid of matchEntry.clientIds) {
+            const c = this.clients.get(cid);
+            if (!c || c.ws?.readyState !== 1) continue;
+            if (!hasEvents && c.ws.bufferedAmount > SLOW_CLIENT_BUFFER_BYTES) continue;
+            try { c.ws.send(raw); } catch { /* ignore */ }
+          }
+        },
+        onMatchEnd: () => {
+          if (partyCode && this.parties.has(partyCode)) {
+            this.parties.get(partyCode).inMatch = false;
+          }
+        },
+        onError: (err) => {
+          console.error(`[RoomManager] Match ${matchId} worker error:`, err);
+          for (const cid of matchEntry.clientIds) {
+            const c = this.clients.get(cid);
+            if (c) {
+              c.matchId = null;
+              sendJson(c.ws, { type: 'error', message: 'Match simulation crashed and was reset.' });
+            }
+          }
+          this.matches.delete(matchId);
+          if (partyCode && this.parties.has(partyCode)) {
+            this.parties.get(partyCode).inMatch = false;
+            this._broadcastParty(partyCode);
+          }
+          this._markStatsDirty();
+        },
       },
-      onMatchEnd: () => {
-        if (partyCode && this.parties.has(partyCode)) {
-          this.parties.get(partyCode).inMatch = false;
-        }
-      },
-    });
-    matchEntry.sim = sim;
-    await sim.init();
-
-    // Verify match wasn't cancelled while WASM initialized
-    if (!this.matches.has(matchId) || matchEntry.clientIds.size === 0) {
-      sim.dispose();
-      this.matches.delete(matchId);
-      return;
-    }
-
-    const manifest = sim.getRosterManifest();
-    for (const c of allHumans) {
-      const you = manifest.find((r) => r.clientId === c.id);
-      sendJson(c.ws, {
-        type: 'match:start',
-        matchId,
-        kind,
-        partyCode,
-        mode,
-        durationSeconds,
-        youId: you?.id ?? null,
-        youTeam: you?.team ?? 'blue',
-        roster: manifest,
-      });
-    }
+    );
   }
 
   _leaveMatch(client) {
@@ -606,15 +654,24 @@ export class RoomManager {
     match.clientIds.delete(client.id);
 
     if (match.clientIds.size === 0) {
-      match.sim?.dispose();
+      this.pool.disposeMatch(matchId);
       this.matches.delete(matchId);
       if (match.partyCode && this.parties.has(match.partyCode)) {
         this.parties.get(match.partyCode).inMatch = false;
         this._broadcastParty(match.partyCode);
       }
-      this.broadcastPublicStats();
+      this._markStatsDirty();
     } else {
-      match.sim?.convertClientToBot(client.id, `[BOT] ${client.name.slice(0, 8)}`);
+      this.pool.convertClientToBot(matchId, client.id, `[BOT] ${client.name.slice(0, 8)}`);
     }
+  }
+
+  async dispose() {
+    clearInterval(this._statsTimer);
+    for (const mid of [...this.matches.keys()]) {
+      this.pool.disposeMatch(mid);
+    }
+    this.matches.clear();
+    await this.pool.close();
   }
 }

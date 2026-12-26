@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TURBOBALL — Main Menu</title>
+    <title>TURBOBALL — Glacial Dome</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -11,6 +11,42 @@
   </head>
   <body>
     <div id="app"></div>
+
+    <!-- Instant frame-0 Startup Splash (matches turboball_startup_splash.html) -->
+    <div id="tb-startup-splash" class="tb-splash obsidian-bg brushed-metal" role="status" aria-label="Loading TurboBall">
+      <div class="tb-splash-bg">
+        <img src="/assets/ui/mode_arsenal.png" alt="" />
+        <div class="tb-splash-vignette"></div>
+      </div>
+      <div class="tb-splash-spacer" aria-hidden="true"></div>
+      <section class="tb-splash-center">
+        <svg class="tb-splash-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M8 14H28L42 32L28 50H8L22 32L8 14Z" fill="currentColor"></path>
+          <path d="M32 14H44L58 32L44 50H32L46 32L32 14Z" fill="#F8FAFC"></path>
+        </svg>
+        <h1 class="tb-splash-title">TURBOBALL</h1>
+        <p class="tb-splash-sub">GLACIAL DOME EDITION // WEBGL ENGINE</p>
+      </section>
+      <footer class="tb-splash-foot">
+        <span class="tb-splash-meta">BUILD 1.4 • THREE.JS WEBGL2</span>
+        <div class="tb-splash-loader">
+          <div class="tb-splash-track">
+            <div class="tb-splash-fill" id="tb-splash-fill" style="width:4%">
+              <span class="tb-leading-edge" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="tb-splash-caption">
+            <span id="tb-splash-status">INITIALIZING WEBGL ENGINE...</span>
+            <strong id="tb-splash-pct">4%</strong>
+          </div>
+        </div>
+        <span class="tb-splash-audio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 0 0-9-9z"/></svg>
+          <span>BEST EXPERIENCED WITH AUDIO ON</span>
+        </span>
+      </footer>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
