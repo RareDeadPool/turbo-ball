@@ -1,6 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
-import { enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
+import { enhanceGoliathGLB, enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -72,14 +72,15 @@ export const ARSENAL_CARS = Object.freeze([
     builder: buildHellfire,
   }),
   Object.freeze({
-    id: 'marauder',
-    name: 'MARAUDER',
-    codename: 'APC-7',
-    classLabel: 'Tactical SUV',
-    tagline: 'Armored fortress dominating 50/50 challenges and goal-line blocks.',
-    glbUrl: '/models/cars/marauder.glb',
+    id: 'goliath',
+    name: 'GOLIATH',
+    codename: 'GV-07',
+    classLabel: 'Armored Heavy Van',
+    tagline: 'Heavy bull-bar fortress dominating 50/50 challenges and goal-line blocks.',
+    glbUrl: '/models/cars/goliath.glb',
     calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
-    stats: { handling: 72, armor: 100, aero: 64, turbo: 88 },
+    enhancer: enhanceGoliathGLB,
+    stats: { handling: 74, armor: 100, aero: 66, turbo: 90 },
     builder: buildJuggernaut,
   }),
   Object.freeze({
@@ -113,7 +114,8 @@ const LEGACY_ALIASES = Object.freeze({
   phantom: 'ronin',
   takumi: 'ronin',
   hellfire: 'ripper',
-  juggernaut: 'marauder',
+  juggernaut: 'goliath',
+  marauder: 'goliath',
   valkyrie: 'vulcan',
   warhog: 'aftershock',
 });

@@ -299,3 +299,137 @@ export function enhanceVulcanGLB(rig, config = {}) {
 
   return rig;
 }
+
+/**
+ * Enhances the converted `goliath.glb` (Merc armored tactical van) with:
+ * - Two-tone metallic clearcoat hull + brushed normal map & rugged powder-coated steel trim
+ * - Deep tinted smoked clearcoat glass & matte rubber tires + brushed alloy rims
+ * - Quad glowing LED front headlights, twin rear taillight bars & heavy-duty jet turbines
+ * - Full BVH + DecalGeometry & live Garage customization hooks
+ */
+export function enhanceGoliathGLB(rig, config = {}) {
+  const { root, bodyGroup, solidMeshes } = rig;
+  const maps = getSharedMaps();
+  const mats = createCarMaterialPack({
+    anisotropy: config.anisotropy ?? 8,
+    rimColor: config.rimColor ?? '#c4ced8',
+    caliperColor: config.caliperColor ?? config.accentColor ?? '#00E5FF',
+    accentColor: config.accentColor ?? '#00E5FF',
+  });
+
+  const finishPreset = PAINT_FINISHES.find((f) => f.id === (config.finish ?? 'satin')) ?? PAINT_FINISHES[0];
+  const primaryHex = config.primaryColor || '#2f4156';
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    name: 'goliath-armored-paint',
+    color: new THREE.Color(primaryHex),
+    metalness: finishPreset.metalness,
+    roughness: finishPreset.roughness,
+    clearcoat: Math.max(0.7, finishPreset.clearcoat ?? 0.3),
+    clearcoatRoughness: Math.min(0.28, finishPreset.clearcoatRoughness ?? 0.2),
+    normalMap: maps.brushedNorm ?? null,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    envMapIntensity: 1.6,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    name: 'goliath-steel-trim',
+    color: new THREE.Color('#161c26'),
+    metalness: 0.72,
+    roughness: 0.56,
+    normalMap: maps.brushedNorm ?? null,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    envMapIntensity: 1.25,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    name: 'goliath-smoked-glass',
+    color: new THREE.Color('#060c14'),
+    roughness: 0.05,
+    metalness: 0.24,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.82,
+    envMapIntensity: 2.0,
+    side: THREE.DoubleSide,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    name: 'goliath-tire-rubber',
+    color: new THREE.Color('#161a20'),
+    metalness: 0.04,
+    roughness: 0.92,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    name: 'goliath-alloy-rim',
+    color: new THREE.Color(config.rimColor ?? '#c4ced8'),
+    metalness: 0.92,
+    roughness: 0.22,
+    envMapIntensity: 1.65,
+  });
+
+  const paintableMeshes = [];
+  for (const m of solidMeshes) {
+    const n = m.name || '';
+    if (/Tire/i.test(n)) m.material = tireMat;
+    else if (/Rim/i.test(n)) m.material = rimMat;
+    else if (/Glass/i.test(n)) m.material = glassMat;
+    else if (/Trim/i.test(n)) m.material = trimMat;
+    else {
+      m.material = bodyMat;
+      paintableMeshes.push(m);
+      try { m.geometry.computeBoundsTree?.(); } catch { /* noop */ }
+    }
+    m.castShadow = !/Glass/i.test(n);
+    m.receiveShadow = true;
+  }
+
+  // Quad glowing front LED headlights + twin crimson taillight bars + heavy-duty twin rear jet turbines
+  const lightGroup = new THREE.Group();
+  const hlGeo = new THREE.BoxGeometry(0.24, 0.14, 0.06);
+  for (const [lx, ly] of [[-0.84, 0.34], [-0.84, 0.16], [0.84, 0.34], [0.84, 0.16]]) {
+    const hl = new THREE.Mesh(hlGeo, mats.headlightMat);
+    hl.position.set(lx, ly, 2.21);
+    lightGroup.add(hl);
+  }
+  const tlGeo = new THREE.BoxGeometry(0.11, 0.44, 0.06);
+  for (const lx of [-0.94, 0.94]) {
+    const tl = new THREE.Mesh(tlGeo, mats.brakeLightMat);
+    tl.position.set(lx, 0.44, -2.2);
+    lightGroup.add(tl);
+  }
+  const turbineL = buildJetTurbine({ pos: [-0.52, -0.24, -2.14], radius: 0.22, length: 0.66, mats });
+  const turbineR = buildJetTurbine({ pos: [0.52, -0.24, -2.14], radius: 0.22, length: 0.66, mats });
+  bodyGroup.add(lightGroup, turbineL, turbineR);
+  if (rig.flames?.[0]) rig.flames[0].position.set(0, 0, -0.18);
+
+  rig.paintableMeshes = paintableMeshes;
+  rig.classified = {
+    bodyPaint: [bodyMat],
+    glass: [glassMat],
+    rims: [rimMat],
+    calipers: [mats.caliperMat],
+    tires: [tireMat],
+    lights: [mats.accentMat, mats.headlightMat, mats.brakeLightMat],
+    trim: [trimMat],
+  };
+  rig.ownedMaterials.push(...mats.owned, bodyMat, trimMat, glassMat, tireMat, rimMat);
+  rig.source = 'glb-goliath-upgraded';
+
+  rig.setPrimaryColor = (hex) => { bodyMat.color.set(hex); };
+  rig.setFinish = (finishId) => {
+    const p = PAINT_FINISHES.find((f) => f.id === finishId) ?? PAINT_FINISHES[0];
+    bodyMat.roughness = p.roughness;
+    bodyMat.metalness = p.metalness;
+    bodyMat.clearcoat = p.clearcoat ?? 0;
+    bodyMat.clearcoatRoughness = p.clearcoatRoughness ?? 0.25;
+    bodyMat.iridescence = p.iridescence ?? 0;
+    bodyMat.normalMap = p.id === 'carbon' ? maps.carbonNorm : maps.brushedNorm;
+    bodyMat.normalScale.set(p.id === 'carbon' ? 1.15 : 0.32, p.id === 'carbon' ? 1.15 : 0.32);
+    bodyMat.needsUpdate = true;
+  };
+  rig.setRimColor = (hex) => { rimMat.color.set(hex); };
+  rig.setAccentColor = (hex) => {
+    mats.accentMat.color.set(hex);
+    mats.accentMat.emissive.set(hex);
+  };
+  return rig;
+}

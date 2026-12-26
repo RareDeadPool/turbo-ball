@@ -10,7 +10,7 @@ Slot filenames:
   3. apex_x.glb       — APEX-X      (Installed: Octane / Stunt Buggy)
   4. ronin.glb        — RONIN       (Installed: Rocket Bunny MX-5 NA / JDM Coupe)
   5. ripper.glb       — RIPPER      (Fallback: procedural hot rod until .glb added)
-  6. marauder.glb     — MARAUDER    (Fallback: procedural tactical van until .glb added)
+  6. goliath.glb      — GOLIATH     (Installed: converted from merc-rocket-league.3mf, PBR upgraded)
   7. vulcan.glb       — VULCAN      (Installed: Vulcan shell upgraded w/ PBR carbon, custom wheels & turbines)
   8. aftershock.glb   — AFTERSHOCK  (Installed: Fennec / Rally Hatchback)
 
