@@ -1,9 +1,13 @@
 /**
- * Lightweight WebSocket client for TurboBall Multiplayer:
- * - Normalizes pasted server URLs (https://host -> wss://host/ws, http://host -> ws://host/ws).
- * - Connects automatically to `VITE_MP_SERVER_URL`, saved custom server URL,
- *   or same-origin `/ws` (plus local/LAN `:8787/ws` fallback during dev/static testing).
- * - Emits one clean status error per failed connection (no duplicate error/close flashes).
+ * Hybrid Multiplayer Client for TurboBall:
+ * 1. Dedicated WebSocket backend (`server/index.js`) — used automatically when
+ *    `VITE_MP_SERVER_URL` is configured, a custom `SRV` URL is entered, or
+ *    same-origin `/ws` / local `:8787/ws` is reachable.
+ * 2. Browser-native WebRTC P2P (`P2PMultiplayerClient` via PeerJS + headless
+ *    `server/SimMatch.js`) — used automatically on static hosts (Vercel,
+ *    Netlify, GitHub Pages, Cloudflare Pages) or whenever no WS backend is
+ *    available, so Party with Friends and Random Online work out of the box
+ *    with zero separate server to deploy.
  */
 export function normalizeServerUrl(raw = '') {
   let s = String(raw ?? '').trim();
@@ -41,7 +45,9 @@ export function resolveDefaultServerUrl(customUrl = '') {
 function getCandidateUrls(customUrl = '') {
   const primary = resolveDefaultServerUrl(customUrl);
   const candidates = [primary];
-  const hasExplicit = Boolean(normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''));
+  const hasExplicit = Boolean(
+    normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''),
+  );
   if (!hasExplicit && typeof window !== 'undefined') {
     const host = window.location.hostname;
     const isLocalOrLan =
@@ -58,7 +64,11 @@ function getCandidateUrls(customUrl = '') {
 
 export class MultiplayerClient {
   constructor() {
+    this.transport = null; // 'ws' | 'p2p' | null
     this.ws = null;
+    this._p2p = null;
+    this._p2pUnsubs = [];
+    this._p2pModulePromise = null;
     this.clientId = null;
     this.connected = false;
     this.connecting = false;
@@ -110,16 +120,17 @@ export class MultiplayerClient {
           try { ws.close(); } catch { /* ignore */ }
           done(false, `Timed out connecting to ${targetUrl}`);
         }
-      }, 6000);
+      }, 4500);
 
       ws.addEventListener('open', () => {
         if (this.ws !== ws) return;
         clearTimeout(timeout);
+        this.transport = 'ws';
         this.connecting = false;
         this.connected = true;
         this.serverUrl = targetUrl;
         this._startPing();
-        this._emit('status', { connected: true, connecting: false, url: targetUrl });
+        this._emit('status', { connected: true, connecting: false, transport: 'ws', url: targetUrl });
         done(true, null);
       });
 
@@ -152,18 +163,116 @@ export class MultiplayerClient {
         }
         if (wasConnected && !this._manualClose) {
           this.connecting = false;
-          this._emit('status', { connected: false, connecting: false, error: 'Disconnected from server' });
+          this.transport = null;
+          this._emit('status', {
+            connected: false,
+            connecting: false,
+            transport: 'ws',
+            error: 'Disconnected from server',
+          });
         }
       });
     });
   }
 
+  async _ensureP2PClient() {
+    if (this._p2p) return this._p2p;
+    if (!this._p2pModulePromise) {
+      this._p2pModulePromise = import('./P2PMultiplayerClient.js');
+    }
+    const { P2PMultiplayerClient } = await this._p2pModulePromise;
+    const p2p = new P2PMultiplayerClient();
+    const events = [
+      'status',
+      'welcome',
+      'ping',
+      'stats',
+      'queue',
+      'party',
+      'partyClosed',
+      'returnedToLobby',
+      'matchStart',
+      'matchLeft',
+      'snap',
+      'error',
+    ];
+    this._p2pUnsubs = events.map((ev) =>
+      p2p.on(ev, (payload) => {
+        if (this.transport !== 'p2p') return;
+        if (ev === 'status') {
+          this.connected = Boolean(payload?.connected);
+          this.connecting = Boolean(payload?.connecting);
+          this.serverUrl = payload?.url || p2p.serverUrl;
+        } else if (ev === 'welcome') {
+          this.clientId = p2p.clientId;
+          this.publicStats = p2p.publicStats;
+        } else if (ev === 'ping') {
+          this.pingMs = p2p.pingMs;
+        } else if (ev === 'stats') {
+          this.publicStats = payload;
+        }
+        this._emit(ev, payload);
+      }),
+    );
+    this._p2p = p2p;
+    return p2p;
+  }
+
+  async _connectP2P() {
+    this.transport = 'p2p';
+    this.connecting = true;
+    this.serverUrl = 'p2p://peerjs';
+    let p2p;
+    try {
+      p2p = await this._ensureP2PClient();
+    } catch (err) {
+      this.connecting = false;
+      this.connected = false;
+      this.transport = null;
+      this._emit('status', {
+        connected: false,
+        connecting: false,
+        transport: 'p2p',
+        error: err?.message || 'Could not load P2P multiplayer module.',
+      });
+      return false;
+    }
+    const ok = await p2p.connect();
+    if (ok) {
+      this.transport = 'p2p';
+      this.connected = true;
+      this.connecting = false;
+      this.clientId = p2p.clientId;
+      this.serverUrl = p2p.serverUrl;
+      this.pingMs = p2p.pingMs;
+      this.publicStats = p2p.publicStats;
+    } else {
+      this.connected = false;
+      this.connecting = false;
+    }
+    return ok;
+  }
+
   async connect(customUrl = '') {
-    const candidates = getCandidateUrls(customUrl);
-    if (this.connected && candidates.includes(this.serverUrl) && this.ws?.readyState === WebSocket.OPEN) {
+    const hasExplicit = Boolean(
+      normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''),
+    );
+
+    if (!hasExplicit && this.transport === 'p2p' && this._p2p?.connected) {
       return true;
     }
-    if (this.connecting && candidates[0] === this.serverUrl) {
+
+    const candidates = getCandidateUrls(customUrl);
+    if (
+      this.transport === 'ws' &&
+      this.connected &&
+      candidates.includes(this.serverUrl) &&
+      this.ws?.readyState === WebSocket.OPEN
+    ) {
+      return true;
+    }
+
+    if (this.connecting && (this.transport === 'p2p' || candidates[0] === this.serverUrl)) {
       return new Promise((resolve) => {
         const off = this.on('status', (s) => {
           if (s.connected || s.error) {
@@ -176,9 +285,17 @@ export class MultiplayerClient {
 
     this.disconnect();
     this._manualClose = false;
+
+    // On static hosts (Vercel, Netlify, etc.) without an explicit WS server URL,
+    // go straight to built-in WebRTC P2P — zero failed /ws requests, zero red error!
+    if (!hasExplicit && isKnownStaticHost()) {
+      return this._connectP2P();
+    }
+
     this.serverUrl = candidates[0];
     this.connecting = true;
-    this._emit('status', { connected: false, connecting: true, url: candidates[0] });
+    this.transport = 'ws';
+    this._emit('status', { connected: false, connecting: true, transport: 'ws', url: candidates[0] });
 
     let lastErr = null;
     for (const url of candidates) {
@@ -192,18 +309,19 @@ export class MultiplayerClient {
       lastErr = res.errText;
     }
 
+    // If no custom server URL was explicitly requested, automatically fall back to P2P
+    if (!hasExplicit && !this._manualClose) {
+      return this._connectP2P();
+    }
+
     this.connecting = false;
-    const hasExplicit = Boolean(normalizeServerUrl(customUrl) || normalizeServerUrl(import.meta.env?.VITE_MP_SERVER_URL || ''));
-    const staticHost = !hasExplicit && isKnownStaticHost();
-    const error = staticHost
-      ? 'Live multiplayer server is not hosted on Vercel/static hosting. Paste your Render/Railway WebSocket URL (wss://.../ws) below — or play vs Bots.'
-      : (lastErr || `Server not found at ${this.serverUrl}`);
+    this.transport = null;
     this._emit('status', {
       connected: false,
       connecting: false,
+      transport: 'ws',
       url: this.serverUrl,
-      staticHost,
-      error,
+      error: lastErr || `Server not found at ${this.serverUrl}`,
     });
     return false;
   }
@@ -215,10 +333,14 @@ export class MultiplayerClient {
       try { this.ws.close(); } catch { /* ignore */ }
       this.ws = null;
     }
+    if (this._p2p) {
+      this._p2p.disconnect();
+    }
     this.connected = false;
     this.connecting = false;
     this.clientId = null;
     this.pingMs = null;
+    this.transport = null;
   }
 
   _startPing() {
@@ -296,62 +418,77 @@ export class MultiplayerClient {
   }
 
   setProfile({ name, carId, accentColor }) {
+    if (this.transport === 'p2p') return this._p2p?.setProfile({ name, carId, accentColor }) ?? false;
     return this._send({ type: 'profile', name, carId, accentColor });
   }
 
   joinQueue(mode) {
+    if (this.transport === 'p2p') return this._p2p?.joinQueue(mode) ?? false;
     return this._send({ type: 'queue:join', mode });
   }
 
   leaveQueue() {
+    if (this.transport === 'p2p') return this._p2p?.leaveQueue() ?? false;
     return this._send({ type: 'queue:leave' });
   }
 
   fillQueueWithBots() {
+    if (this.transport === 'p2p') return this._p2p?.fillQueueWithBots() ?? false;
     return this._send({ type: 'queue:fill_bots' });
   }
 
   createParty(opts = {}) {
+    if (this.transport === 'p2p') return this._p2p?.createParty(opts) ?? false;
     return this._send({ type: 'party:create', ...opts });
   }
 
   joinParty(code) {
+    if (this.transport === 'p2p') return this._p2p?.joinParty(code) ?? false;
     return this._send({ type: 'party:join', code });
   }
 
   leaveParty() {
+    if (this.transport === 'p2p') return this._p2p?.leaveParty() ?? false;
     return this._send({ type: 'party:leave' });
   }
 
   updateParty(patch) {
+    if (this.transport === 'p2p') return this._p2p?.updateParty(patch) ?? false;
     return this._send({ type: 'party:update', ...patch });
   }
 
   setTeam(team) {
+    if (this.transport === 'p2p') return this._p2p?.setTeam(team) ?? false;
     return this._send({ type: 'party:team', team });
   }
 
   setReady(ready) {
+    if (this.transport === 'p2p') return this._p2p?.setReady(ready) ?? false;
     return this._send({ type: 'party:ready', ready });
   }
 
   kickPlayer(targetId) {
+    if (this.transport === 'p2p') return this._p2p?.kickPlayer(targetId) ?? false;
     return this._send({ type: 'party:kick', targetId });
   }
 
   startPartyMatch() {
+    if (this.transport === 'p2p') return this._p2p?.startPartyMatch() ?? false;
     return this._send({ type: 'party:start' });
   }
 
   returnToParty() {
+    if (this.transport === 'p2p') return this._p2p?.returnToParty() ?? false;
     return this._send({ type: 'party:return' });
   }
 
   sendInput(controls, jumpSeq) {
+    if (this.transport === 'p2p') return this._p2p?.sendInput(controls, jumpSeq) ?? false;
     return this._send({ type: 'input', controls, jumpSeq });
   }
 
   leaveMatch() {
+    if (this.transport === 'p2p') return this._p2p?.leaveMatch() ?? false;
     return this._send({ type: 'match:leave' });
   }
 }

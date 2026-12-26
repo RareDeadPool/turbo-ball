@@ -375,24 +375,37 @@ export class MultiplayerOverlay {
     this.mp.on('status', (s) => {
       const pill = this.el.querySelector('#mp-conn-pill');
       const txt = this.el.querySelector('#mp-conn-text');
+      const natTag = this.el.querySelector('.mp-nat-tag');
       pill.classList.toggle('is-online', Boolean(s.connected));
       pill.classList.toggle('is-connecting', Boolean(s.connecting));
-      txt.textContent = s.connected ? 'ONLINE' : s.connecting ? 'CONNECTING' : 'OFFLINE';
+      const isP2P = s.transport === 'p2p';
+      txt.textContent = s.connected ? (isP2P ? 'ONLINE · P2P' : 'ONLINE') : s.connecting ? 'CONNECTING' : 'OFFLINE';
+      if (natTag) {
+        natTag.textContent = s.connected && isP2P
+          ? 'WEBRTC P2P // ZERO-SERVER READY'
+          : 'NAT: OPEN // CROSSPLAY READY';
+      }
       if (s.connected) {
         this._setError('');
+        const row = this.el.querySelector('#mp-server-row');
+        if (row && isP2P && !this.save.settings.mpServerUrl) row.style.display = 'none';
       } else if (s.error) {
         this._setError(s.error);
-        // Auto-reveal SRV input on failure so user can paste a Render/Railway backend URL immediately
         const row = this.el.querySelector('#mp-server-row');
         if (row) row.style.display = 'flex';
       }
     });
     this.mp.on('ping', (ms) => {
       const el = this.el.querySelector('#mp-ping-text');
-      if (el) el.textContent = `${ms} MS`;
+      if (el) el.textContent = ms ? `${ms} MS` : '-- MS';
     });
     this.mp.on('stats', (stats) => {
-      this.el.querySelector('#mp-online-count').textContent = `${stats.online} ONLINE`;
+      const countEl = this.el.querySelector('#mp-online-count');
+      if (countEl) {
+        countEl.textContent = stats.p2p
+          ? (stats.online > 1 ? `${stats.online} IN ROOM` : 'P2P READY')
+          : `${stats.online} ONLINE`;
+      }
       this.el.querySelector('#mp-q-count-1v1').textContent = `${stats.queues?.['1v1'] ?? 0} IN QUEUE`;
       this.el.querySelector('#mp-q-count-2v2').textContent = `${stats.queues?.['2v2'] ?? 0} IN QUEUE`;
     });

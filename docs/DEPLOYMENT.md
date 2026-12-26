@@ -31,25 +31,23 @@ docker run -d --name turboball -p 8787:8787 --restart unless-stopped turboball
 ```
 Verify: `curl http://localhost:8787/health`
 
-## Option 4 — Vercel (Static Frontend) + Render/Railway (WebSocket Backend)
+## Option 4 — Vercel (Zero Extra Server — Built-in WebRTC P2P Multiplayer)
 Vercel automatically reads [`vercel.json`](../vercel.json) (proper `.glb`/`.wasm` MIME types, immutable bundle caching, and safe SPA rewrites that return real `404`s for missing assets).
 
-> **Important:** Vercel serverless functions cannot host the persistent 60 Hz stateful Rapier WebSocket server (`server/index.js`). Single-player (`1v1`, `2v2`, `Freeplay`), Garage, Spray Studio, and mobile controls run 100% on Vercel; for online multiplayer, also run `server/index.js` on Render/Railway/Docker.
+TurboBall includes a **hybrid multiplayer client** ([`src/net/MultiplayerClient.js`](../src/net/MultiplayerClient.js) + [`src/net/P2PMultiplayerClient.js`](../src/net/P2PMultiplayerClient.js)):
+- On Vercel / Netlify / GitHub Pages (with no `VITE_MP_SERVER_URL` set), multiplayer **automatically runs over WebRTC P2P (PeerJS)** using our real 60 Hz Rapier 3D simulation (`server/SimMatch.js`) hosted in the match host's browser — **no separate Render/Railway server required** for Party with Friends (`?party=CODE`) or Random Online matchmaking.
+- If you later want a dedicated server-authoritative WebSocket backend (`server/index.js`), deploy Render/Railway/Docker and either set `VITE_MP_SERVER_URL=wss://<host>/ws` or paste it into the in-game **SRV** button.
 
 1. Push the latest `main` branch to `https://github.com/RareDeadPool/turbo-ball`.
 2. In [Vercel](https://vercel.com/new), import `RareDeadPool/turbo-ball` (framework auto-detected as Vite from `vercel.json`).
-3. *(Optional, for live multiplayer)* Add Environment Variable:
-   - `VITE_MP_SERVER_URL` = `wss://<your-render-or-railway-host>/ws`
-4. Click **Deploy**.
+3. Click **Deploy**. *(No environment variables required!)*
 
-### Alternate Static Host (Netlify)
-- Build command: `npm run build`
-- Output directory: `dist`
-- Env var (for multiplayer): `VITE_MP_SERVER_URL=wss://<your-backend-host>/ws`
-
-## Environment Variables
+### Optional Environment Variables
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8787` | HTTP + WebSocket listen port |
 | `HOST` | `0.0.0.0` | Listen interface |
-| `VITE_MP_SERVER_URL` | *(same-origin `/ws`)* | Optional override when frontend & WS server are on different hosts |
+| `VITE_MP_SERVER_URL` | *(auto P2P on static hosts, `/ws` on Node)* | Optional override to force a dedicated WebSocket backend |
+| `VITE_PEER_HOST` | *(PeerJS cloud `0.peerjs.com`)* | Optional self-hosted PeerServer signaling host |
+| `VITE_PEER_PORT` | *(default TLS `443`)* | Optional self-hosted PeerServer port |
+| `VITE_PEER_PATH` | *(`/`)* | Optional self-hosted PeerServer path |
