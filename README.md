@@ -1,6 +1,6 @@
-# TurboBall — Glacial Dome (`v1.0.0`)
+# TurboBall — Glacial Dome (`v1.1.0`)
 
-Browser-based 1v1 3D arcade car-football game built with JavaScript ES Modules, Vite, Three.js (`0.187.0`), `postprocessing` (`6.39.6`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
+Browser-based 3D arcade car-football game with an **Arsenal & Custom Paint Garage** (8 original vehicles, 4-layer paint engine, interactive 3D raycast spray-paint studio), built with JavaScript ES Modules, Vite, Three.js (`0.187.0`), `postprocessing` (`6.39.6`), and Rapier 3D (`@dimforge/rapier3d-compat` `0.21.0`).
 
 ## Quick Start
 
@@ -33,6 +33,8 @@ Drop your Dodge Challenger GT `.glb` at `public/assets/models/dodge_challenger_g
 | `Esc` | Pause / resume match |
 | `F3` | Toggle debug telemetry (`FPS / Draws`, hidden by default) |
 | `R` / `F` / `G` (Freeplay) | Reset to center / Pass ball to car / Set ball in front of goal |
+| `ARSENAL / GARAGE` | Open 3D showroom (`CHASSIS`, `PAINT & LIVERY`, `SPRAY STUDIO`, `WHEELS & FX`) |
+| `Spray Studio` | Left-drag car to paint · Right-drag to orbit · Scroll to zoom · `Ctrl+Z` / `Ctrl+Y` Undo/Redo |
 
 ## Documentation
 

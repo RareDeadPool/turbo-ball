@@ -151,11 +151,11 @@ export class HUDController {
       this.root.classList.toggle(`state-${k}`, k === state);
     }
     this.root.classList.toggle('is-freeplay', Boolean(isFreeplay));
-    if (state === GAME_STATES.MAIN_MENU) {
+    if (state === GAME_STATES.MAIN_MENU || state === GAME_STATES.GARAGE) {
       this.setCallout('');
       this.clearNameplates();
       this._ballArrow.style.opacity = '0';
-      this.menus.refreshCareerStats();
+      if (state === GAME_STATES.MAIN_MENU) this.menus.refreshCareerStats();
     }
   }
 

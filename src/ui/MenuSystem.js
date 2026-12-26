@@ -13,6 +13,7 @@ export class MenuSystem {
     this.cb = {
       onLaunchMatch: callbacks.onLaunchMatch ?? (() => {}),
       onLaunchFreeplay: callbacks.onLaunchFreeplay ?? (() => {}),
+      onOpenGarage: callbacks.onOpenGarage ?? (() => {}),
       onAccentChange: callbacks.onAccentChange ?? (() => {}),
       onTeamChange: callbacks.onTeamChange ?? (() => {}),
       onSettingsChange: callbacks.onSettingsChange ?? (() => {}),
@@ -50,6 +51,7 @@ export class MenuSystem {
         </div>
         <nav class="tb-nav">
           <button type="button" class="tb-nav-btn is-active" data-panel="play">PLAY</button>
+          <button type="button" class="tb-nav-btn tb-nav-garage" id="tb-open-garage">ARSENAL / GARAGE</button>
           <button type="button" class="tb-nav-btn" id="tb-quick-freeplay">TRAINING / FREEPLAY</button>
           <button type="button" class="tb-nav-btn" data-panel="career">CAREER STATS</button>
           <button type="button" class="tb-nav-btn" data-panel="settings">SETTINGS</button>
@@ -179,6 +181,9 @@ export class MenuSystem {
     for (const btn of this.menuEl.querySelectorAll('.tb-nav-btn[data-panel]')) {
       btn.addEventListener('click', () => this.showPanel(btn.dataset.panel));
     }
+    this.menuEl.querySelector('#tb-open-garage').addEventListener('click', () => {
+      this.cb.onOpenGarage();
+    });
     this.menuEl.querySelector('#tb-quick-freeplay').addEventListener('click', () => {
       this.cb.onLaunchFreeplay({
         team: this.draft.team,

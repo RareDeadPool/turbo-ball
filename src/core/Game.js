@@ -34,8 +34,14 @@ import { MatchManager } from '../game/MatchManager.js';
 import { BOT_NAMES, getKickoffFormation, getShowcaseSpawn } from '../game/SpawnFormations.js';
 import { TeamAIController } from '../ai/TeamAIController.js';
 import { HUDController } from '../ui/HUDController.js';
+import { ArsenalGarage } from '../ui/ArsenalGarage.js';
+import { buildArsenalCar } from '../graphics/cars/CarRegistry.js';
 
 const CAMERA_MODES = ['chase', 'overview', 'orbit'];
+const BOT_CAR_POOL = ['interceptor', 'apex-x', 'juggernaut', 'warhog', 'hellfire', 'valkyrie', 'phantom', 'terminator'];
+const BOT_LIVERIES = ['dual-stripes', 'gt-offset', 'cyber-hex', 'shards', 'lightning', 'checkered', 'hazard'];
+const BOT_FINISHES = ['satin', 'metallic', 'gloss', 'titanium', 'carbon'];
+const BOT_RIMS = ['5spoke', 'turbine', 'cyberblade', 'beadlock'];
 
 /**
  * Complete single-player TurboBall orchestrator:
@@ -80,12 +86,15 @@ export class Game {
     this.ball = null;
     this.match = null;
     this.teamAI = null;
+    this.garage = null;
     this.loop = null;
 
     // Active spawned car entries: [{ id, car, controller, trail, controls }]
     this.carEntries = [];
     this.playerEntry = null;
     this._activeBotControls = new Map();
+    this._botSpawnCounter = 0;
+    this._savedFog = null;
 
     this._unsubscribers = [];
     this._arenaData = null;
@@ -145,6 +154,7 @@ export class Game {
       this.hud = new HUDController(this.container, this.save, {
         onLaunchMatch: (opts) => this.launchMatch(opts),
         onLaunchFreeplay: (opts) => this.launchMatch({ ...opts, mode: 'freeplay' }),
+        onOpenGarage: () => this.openGarage(),
         onAccentChange: (preset) => this._applyAccentPreset(preset),
         onTeamChange: (team) => this._previewShowcaseTeam(team),
         onSettingsChange: (patch) => this._applySettings(patch),
@@ -296,6 +306,11 @@ export class Game {
         this.fsm.subscribe(({ state }) => this._onStateChange(state)),
       );
 
+      this.garage = new ArsenalGarage(this.hud.root, this.save, this.camera, this.renderer.domElement, {
+        onExit: () => this.closeGarage(),
+      });
+      this.sceneManager.add(this.garage.group, 'gameplay');
+
       // Build live 3D MAIN_MENU showcase car on center ice
       await this._spawnShowcaseScene();
       this.hud.setGameState(GAME_STATES.MAIN_MENU, false);
@@ -330,26 +345,62 @@ export class Game {
   }
 
   /** Reusable vehicle factory used identically by Showcase, Freeplay (1), 1v1 (2), and 2v2 (4). */
-  async spawnCar({ id, name, team, isBot, accentColor, spawn }) {
-    const paintColor = team === 'blue' ? CONFIG.vehicleAssets.playerPaint : CONFIG.vehicleAssets.opponentPaint;
-    const car = await Car.create(this.physics, PHYSICS_CONFIG.vehicle, {
+  async spawnCar({ id, name, team, isBot, accentColor, spawn, carId = null, loadout = null }) {
+    let resolvedCarId = carId;
+    let resolvedLoadout = loadout;
+    let resolvedAccent = accentColor;
+
+    if (!isBot) {
+      resolvedCarId = resolvedCarId ?? this.save.selectedCarId;
+      resolvedLoadout = resolvedLoadout ?? this.save.getCarLoadout(resolvedCarId);
+      resolvedAccent = resolvedLoadout.accentColor || accentColor;
+    } else {
+      const idx = this._botSpawnCounter++;
+      resolvedCarId = resolvedCarId ?? BOT_CAR_POOL[idx % BOT_CAR_POOL.length];
+      const isBlue = team === 'blue';
+      resolvedLoadout = {
+        primaryColor: isBlue ? (idx % 2 === 0 ? '#1264d4' : '#0f8ab8') : (idx % 2 === 0 ? '#e85d14' : '#d43a24'),
+        secondaryColor: isBlue ? '#dff4ff' : '#ffe2b8',
+        useGradient: idx % 3 === 0,
+        finish: BOT_FINISHES[idx % BOT_FINISHES.length],
+        livery: BOT_LIVERIES[idx % BOT_LIVERIES.length],
+        liveryOpacity: 0.9,
+        liveryScale: 1.0,
+        wear: 0.32,
+        rimStyle: BOT_RIMS[idx % BOT_RIMS.length],
+        rimColor: isBlue ? '#c8d8e6' : '#2a2e36',
+        caliperColor: isBlue ? '#4ec0ff' : '#ffa247',
+        accentColor: isBlue ? CONFIG.vehicleAssets.playerAccent : CONFIG.vehicleAssets.opponentAccent,
+        boostThemeId: isBlue ? 'cyber-cyan' : 'plasma-classic',
+        customBoostColor: '',
+      };
+      resolvedAccent = resolvedLoadout.accentColor;
+    }
+
+    const model = buildArsenalCar(resolvedCarId, {
+      ...resolvedLoadout,
+      anisotropy: this.quality.anisotropy,
+    });
+    const car = new Car(this.physics, PHYSICS_CONFIG.vehicle, {
       id,
       name,
       isBot,
       team,
-      gltfUrl: CONFIG.vehicleAssets.playerModelUrl,
-      targetLength: CONFIG.vehicleAssets.targetLength,
-      color: paintColor,
-      accentColor,
+      color: resolvedLoadout.primaryColor,
+      accentColor: resolvedAccent,
       spawn,
+      model,
     });
+    if (!isBot && resolvedLoadout.sprayDataUrl) {
+      car.paintEngine?.loadSprayDataURL(resolvedLoadout.sprayDataUrl);
+    }
     this.sceneManager.add(car.mesh, 'gameplay');
 
     const controller = new CarController(car, this.physics, PHYSICS_CONFIG.vehicle);
     const trail = new RibbonTrail({
       maxPoints: isBot ? 16 : 18,
       baseWidth: isBot ? 1.0 : 1.08,
-      color: accentColor,
+      color: resolvedAccent,
       maxOpacity: isBot ? 0.42 : 0.46,
       name: `car-trail-${id}`,
     });
@@ -358,6 +409,45 @@ export class Game {
     const entry = { id, car, controller, trail, controls: {} };
     this.carEntries.push(entry);
     return entry;
+  }
+
+  async openGarage() {
+    if (!this.garage || !this.fsm.transition(GAME_STATES.GARAGE)) return;
+    this.clearCars();
+    this.ball.mesh.visible = false;
+    this.indicators.group.visible = false;
+    this.stadium.group.visible = false;
+    this.lighting.group.visible = false;
+    this.arenaVfx.group.visible = false;
+    this.goalEffects.group.visible = false;
+    this.particles.group.visible = false;
+    this.smoke.group.visible = false;
+    this.skids.group.visible = false;
+    this._savedFog = this.sceneManager.scene.fog;
+    this.sceneManager.scene.fog = null;
+
+    this.chaseCamera?.setMouseLookEnabled(false);
+    this.garage.open();
+    this.hud?.setStatus('Arsenal Garage');
+  }
+
+  async closeGarage() {
+    if (!this.garage || this.fsm.state !== GAME_STATES.GARAGE) return;
+    this.garage.close();
+    this.stadium.group.visible = true;
+    this.lighting.group.visible = true;
+    this.arenaVfx.group.visible = true;
+    this.goalEffects.group.visible = true;
+    this.particles.group.visible = true;
+    this.smoke.group.visible = true;
+    this.skids.group.visible = true;
+    this.sceneManager.scene.fog = this._savedFog;
+    this._savedFog = null;
+
+    this.fsm.transition(GAME_STATES.MAIN_MENU);
+    await this._spawnShowcaseScene();
+    this.hud?.setStatus('Glacial Dome Ready');
+    this._pushHudUpdate();
   }
 
   /** Cleanly despawns ALL cars, Rapier bodies, trails, AI timers & bot nameplates (zero leaks). */
@@ -413,6 +503,7 @@ export class Game {
     });
 
     this.teamAI.setDifficulty(difficulty);
+    this._botSpawnCounter = 0;
     this.clearCars();
     this.ball.mesh.visible = true;
     this.indicators.group.visible = true;
@@ -479,7 +570,12 @@ export class Game {
 
   _onStateChange(state) {
     this.hud?.setGameState(state, this.match?.isFreeplay ?? false);
-    this.chaseCamera?.setMouseLookEnabled(state !== GAME_STATES.MAIN_MENU && state !== GAME_STATES.PAUSED && this._cameraMode === 'chase');
+    this.chaseCamera?.setMouseLookEnabled(
+      state !== GAME_STATES.MAIN_MENU &&
+        state !== GAME_STATES.GARAGE &&
+        state !== GAME_STATES.PAUSED &&
+        this._cameraMode === 'chase',
+    );
 
     if (state === GAME_STATES.PAUSED) {
       this.loop?.setTimeScale(0);
@@ -495,6 +591,7 @@ export class Game {
 
   _applyAccentPreset(preset) {
     this._accentPreset = preset;
+    this.save.updateCarLoadout(this.save.selectedCarId, { accentColor: preset.hex });
     if (this.playerEntry) {
       this.playerEntry.car.setAccentColor(preset.hex);
       this.playerEntry.trail?.setColor(preset.hex);
@@ -769,7 +866,7 @@ export class Game {
 
   _fixedUpdate(fixedDt) {
     const state = this.fsm.state;
-    if (state === GAME_STATES.MAIN_MENU || state === GAME_STATES.PAUSED) return;
+    if (state === GAME_STATES.MAIN_MENU || state === GAME_STATES.GARAGE || state === GAME_STATES.PAUSED) return;
 
     const locked = this.fsm.isDrivingLocked;
     const isFreeplay = this.match.isFreeplay;
@@ -848,6 +945,25 @@ export class Game {
     this._elapsed += dt;
     if (this._shotCooldown > 0) this._shotCooldown = Math.max(0, this._shotCooldown - dt);
     if (this._saveCooldown > 0) this._saveCooldown = Math.max(0, this._saveCooldown - dt);
+
+    if (this.fsm.state === GAME_STATES.GARAGE) {
+      if (this.input.wasActionJustPressed('pause')) {
+        this.closeGarage();
+      }
+      this.input.clearTransitions();
+      this.garage?.update(dt);
+      this._fpsFrameAccumulator += 1;
+      this._fpsTimeAccumulator += dt;
+      this._hudElapsed += dt;
+      if (this._hudElapsed >= CONFIG.hud.updateIntervalSeconds) {
+        if (this._fpsTimeAccumulator > 0) this._currentFps = this._fpsFrameAccumulator / this._fpsTimeAccumulator;
+        this._fpsFrameAccumulator = 0;
+        this._fpsTimeAccumulator = 0;
+        this._hudElapsed = 0;
+        this._pushHudUpdate();
+      }
+      return;
+    }
 
     // One-shot & hotkeys
     if (this.fsm.state === GAME_STATES.MAIN_MENU) {
@@ -973,7 +1089,7 @@ export class Game {
         this.hud?.setSupersonicIntensity(fast ? 0.92 : speed > 28 ? ((speed - 28) / 11) * 0.48 : 0);
         if (fast !== this._trailFast) {
           this._trailFast = fast;
-          this.playerEntry?.trail?.setColor(fast ? '#c86bff' : this._accentPreset.hex);
+          this.playerEntry?.trail?.setColor(fast ? '#c86bff' : pCar.accentColor);
         }
         this._aberration = THREE.MathUtils.damp(this._aberration, fast ? 0.0022 : 0, 5, dt);
         this.renderer.postProcessing?.setAberration(this._aberration);
@@ -1103,6 +1219,10 @@ export class Game {
   }
 
   _render(alpha) {
+    if (this.fsm.state === GAME_STATES.GARAGE) {
+      this.renderer.render(this.sceneManager.scene, this.camera.getCamera());
+      return;
+    }
     const controls = this.input && !this.fsm.isDrivingLocked ? this.input.getSnapshot() : {};
     const visualDt = Math.min(0.05, PHYSICS_CONFIG.fixedTimeStep);
     if (this.ball?.mesh.visible) this.ball.syncVisual(alpha, visualDt);
@@ -1151,6 +1271,7 @@ export class Game {
     this.resizeManager?.dispose(); this.resizeManager = null;
     this.input?.dispose(); this.input = null;
     this.audio?.dispose(); this.audio = null;
+    this.garage?.dispose(); this.garage = null;
     this.clearCars();
     this.ball?.dispose(); this.ball = null;
     this.particles?.dispose(); this.particles = null;

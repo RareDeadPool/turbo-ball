@@ -71,6 +71,8 @@ export class Car {
 
     this.mesh = built.root;
     this.mesh.name = `turboball-car-${id}`;
+    this._rig = built;
+    this.paintEngine = built.paintEngine ?? null;
     this._bodyGroup = built.bodyGroup;
     this._wheelAssemblies = built.wheelAssemblies;
     this._flames = built.flames;
@@ -108,6 +110,10 @@ export class Car {
   setAccentColor(hex) {
     const prev = this.accentColor?.toLowerCase?.();
     this.accentColor = hex;
+    if (this._rig?.setAccentColor) {
+      this._rig.setAccentColor(hex);
+      return;
+    }
     for (const mat of this._ownedMaterials) {
       if (!mat || !mat.isMaterial) continue;
       if (mat.emissive && mat.color && prev && mat.color.getHexString() === prev.replace('#', '')) {
@@ -115,6 +121,22 @@ export class Car {
         mat.emissive.set(hex);
       }
     }
+  }
+
+  setRimStyle(styleId) {
+    this._rig?.setRimStyle?.(styleId);
+  }
+
+  setRimColor(hex) {
+    this._rig?.setRimColor?.(hex);
+  }
+
+  setCaliperColor(hex) {
+    this._rig?.setCaliperColor?.(hex);
+  }
+
+  setFlameTheme(theme) {
+    this._rig?.setFlameTheme?.(theme);
   }
 
   addBoost(amount) {
@@ -253,8 +275,10 @@ export class Car {
       if (o.geometry) geos.add(o.geometry);
     });
     for (const g of geos) g.dispose();
-    for (const mat of this._ownedMaterials) mat?.dispose();
+    const uniqueOwned = new Set(this._ownedMaterials);
+    for (const mat of uniqueOwned) mat?.dispose?.();
     this._ownedMaterials = [];
+    this.paintEngine = null;
     this.mesh.removeFromParent();
   }
 }

@@ -221,3 +221,31 @@ Rollback checkpoints: `checkpoint/pre-v14-complete-game` (`b9371f6`), `checkpoin
 1. **External `.glb` model not supplied yet:** Place `dodge_challenger_gt.glb` in `public/assets/models/` to activate the real imported mesh automatically; if its wheels are merged inside the body mesh, wheel spin/steer pivots will remain static until separated in a 3D editor.
 2. **Live Chrome visual/console verification:** Chrome remote debugging (`DevToolsActivePort`) was unavailable in prior automated runs; inspect http://localhost:5174/ directly or enable `chrome://inspect/#remote-debugging`.
 3. **Opponent AI & match clock:** `car-orange` is spawned with full Challenger geometry/physics but has no AI controller yet; no countdown clock yet.
+
+---
+
+## v1.1.0 — Arsenal & Custom Paint Garage
+
+### Added Modules
+- `src/graphics/cars/CarPartsLibrary.js` — Shared procedural mechanical parts library: 4 selectable deep-dish rim styles (`5spoke`, `turbine`, `cyberblade`, `beadlock`), slotted brake discs & calipers, wishbone coilover suspension, exposed V8/blower/chrome exhaust headers, `LatheGeometry` heat-blued jet turbines + shader plasma afterburners (5 themes), recessed bezel lights, GT wings, splitters, diffusers.
+- `src/graphics/cars/rigHelper.js` — Unified rig normalizer (`finalizeArsenalRig`) grounding lowest tire bottom to local `y = -0.722`, computing solid `boundingBox` before attaching afterburners, applying non-overlapping UV atlas, and exposing live `setRimStyle`, `setFlameTheme`, `setAccentColor`, `setRimColor`, `setCaliperColor`, and deduplicated `ownedMaterials`.
+- `src/graphics/cars/models/*.js` — 8 original sculpted vehicles: `Terminator`, `ApexX`, `Interceptor`, `Juggernaut`, `Hellfire`, `Valkyrie`, `Warhog`, `Phantom`.
+- `src/graphics/cars/CarRegistry.js` — Metadata (`codename`, `classLabel`, `tagline`, cosmetic `stats`) and `buildArsenalCar(carId, config)` factory.
+- `src/graphics/paint/CarPaintEngine.js` — Deterministic non-overlapping multi-view UV atlas (`applyPaintAtlasUVs`) and 4-layer `1024×1024` Canvas compositor (base/gradient, 11 procedural liveries, Layer 3 freehand spray canvas, Layer 4 adjustable wear/grime) with 7 `MeshPhysicalMaterial` finishes (`satin`, `matte`, `gloss`, `metallic`, `carbon`, `titanium`, `chrome`).
+- `src/graphics/paint/SprayPaintTool.js` — Direct 3D raycast painting onto Layer 3 with surface cursor ring, 5 tools (`airbrush`, `marker`, `splatter`, `stencil`, `eraser`), 10 stencils, `L ↔ R` mirror symmetry across local `X = 0`, and 20-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+- `src/ui/ArsenalGarage.js` — Dark cyclorama studio showroom, rotating metallic turntable + glowing LED ring, 3-point spotlight rig, 6 camera presets, `TEST BOOST`, 4-tab editor (`CHASSIS`, `PAINT & LIVERY`, `SPRAY STUDIO`, `WHEELS & FX`), 3 persistent presets, `RANDOMIZE`, `RESET CAR`, and `EQUIP & BACK TO MENU`.
+
+### Modified Files
+- `src/utils/SaveManager.js` — Added `DEFAULT_CAR_LOADOUT`, `garage.selectedCarId`, per-car `loadouts`, 3 `presets` slots, and helper methods (`getCarLoadout`, `updateCarLoadout`, `resetCarLoadout`, `savePreset`, `getPreset`, `loadPreset`).
+- `src/game/GameStateManager.js` — Added `GARAGE` state (`MAIN_MENU ↔ GARAGE`).
+- `src/vehicles/Car.js` — Exposed `this.paintEngine`, forwarded `setRimStyle`/`setRimColor`/`setCaliperColor`/`setFlameTheme`/`setAccentColor`, and deduplicated `ownedMaterials` disposal via `Set`.
+- `src/ui/MenuSystem.js` & `src/ui/HUDController.js` & `styles/main.css` — Added `ARSENAL / GARAGE` navigation button, `.state-GARAGE` visibility rules, and full frosted-glass Garage showroom UI.
+- `src/core/Game.js` — Added `openGarage()` / `closeGarage()`, wired player equipped Arsenal car + async `loadSprayDataURL()` into showcase & matches, and assigned diverse Arsenal models with cohesive team finishes/liveries to bots in `1v1` and `2v2`.
+
+### Preserved Unchanged
+- `src/scene/*` (Glacial Ice stadium), `src/gameplay/Ball.js`, `src/gameplay/BallModel.js`, `src/engine/PostProcessing.js`, `src/graphics/IceChargerModel.js`, `src/graphics/TextureFactory.js`, `src/physics/*`, `src/vehicles/CarController.js`, `src/game/MatchManager.js`, `src/game/SpawnFormations.js`, `src/ai/TeamAIController.js`.
+
+### Verification Summary (`v1.1.0`)
+- `npm run build` passed (`76` modules, `582 ms`).
+- Headless Node audit verified all 8 cars: `badGeos: 0`, `hasWheels: true`, `thrusters: 2`, `minY: -0.722`, solid lengths `4.34–4.73 m`, and `uvCrossOrOut: 0` across all `8,922` paintable triangles; plus all 4 rim styles, 7 finishes, 11 liveries, 5 boost themes, 5 spray tools, 10 stencils, `SaveManager` presets, and `GARAGE` FSM transitions.
+- Live Chrome visual verification remains blocked because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
