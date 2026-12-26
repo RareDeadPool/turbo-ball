@@ -11,7 +11,7 @@ Slot filenames:
   4. ronin.glb        — RONIN       (Installed: Rocket Bunny MX-5 NA / JDM Coupe)
   5. ripper.glb       — RIPPER      (Fallback: procedural hot rod until .glb added)
   6. marauder.glb     — MARAUDER    (Fallback: procedural tactical van until .glb added)
-  7. vulcan.glb       — VULCAN      (Fallback: procedural hyper-proto until .glb added)
+  7. vulcan.glb       — VULCAN      (Installed: Vulcan shell upgraded w/ PBR carbon, custom wheels & turbines)
   8. aftershock.glb   — AFTERSHOCK  (Installed: Fennec / Rally Hatchback)
 
 Tip: Press F4 inside the Garage to open Dev Calibration (Rotation Y, Scale,

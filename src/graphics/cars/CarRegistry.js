@@ -1,5 +1,6 @@
 import { GLBCarLoader } from './GLBCarLoader.js';
 import { autoRigGLBCar } from './CarAutoRigger.js';
+import { enhanceVulcanGLB } from './GLBMaterialUpgrader.js';
 import { buildTerminator } from './models/Terminator.js';
 import { buildApexX } from './models/ApexX.js';
 import { buildInterceptor } from './models/Interceptor.js';
@@ -86,10 +87,11 @@ export const ARSENAL_CARS = Object.freeze([
     name: 'VULCAN',
     codename: 'FP-01',
     classLabel: 'Jet-Wing Racer',
-    tagline: 'Ultra-low needle-nose prototype slicing air toward top-shelf shots.',
+    tagline: 'Refit aerospace hull with carbon armor, turbine rims & twin thrusters.',
     glbUrl: '/models/cars/vulcan.glb',
-    calibration: { rotationY: 0, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
-    stats: { handling: 96, armor: 60, aero: 100, turbo: 94 },
+    calibration: { rotationY: -Math.PI * 0.5, scaleMultiplier: 1.0, yOffset: 0, wheelOffset: 0 },
+    enhancer: enhanceVulcanGLB,
+    stats: { handling: 96, armor: 68, aero: 100, turbo: 96 },
     builder: buildValkyrie,
   }),
   Object.freeze({
@@ -141,11 +143,12 @@ export async function resolveCarRig(carId = 'terminator', config = {}, extraCali
   if (meta.glbUrl) {
     const loaded = await GLBCarLoader.loadClonedScene(meta.glbUrl);
     if (loaded?.scene) {
-      return autoRigGLBCar(meta.id, loaded.scene, {
+      const rig = autoRigGLBCar(meta.id, loaded.scene, {
         calibration: { ...meta.calibration, ...(extraCalibration ?? {}) },
         config,
         targetLength: 4.55,
       });
+      return meta.enhancer ? meta.enhancer(rig, config) : rig;
     }
   }
   return meta.builder({
