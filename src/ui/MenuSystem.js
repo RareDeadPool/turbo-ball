@@ -474,6 +474,22 @@ export class MenuSystem {
             <div class="tb-label">MOUSE SENSITIVITY <b id="tb-sens-read">1.0×</b></div>
             <input type="range" id="tb-sens-slider" min="30" max="200" step="5" class="tb-slider" />
           </div>
+          <div class="tb-field">
+            <div class="tb-label">TOUCH CONTROLS</div>
+            <div class="tb-seg" data-seg="touch">
+              <button type="button" data-val="auto">AUTO</button>
+              <button type="button" data-val="on">ALWAYS ON</button>
+              <button type="button" data-val="off">OFF</button>
+            </div>
+          </div>
+          <div class="tb-field">
+            <div class="tb-label">TOUCH OPACITY <b id="tb-topa-read">90%</b></div>
+            <input type="range" id="tb-topa-slider" min="35" max="100" step="5" class="tb-slider" />
+          </div>
+          <div class="tb-field">
+            <div class="tb-label">TOUCH SIZE <b id="tb-tsz-read">1.0×</b></div>
+            <input type="range" id="tb-tsz-slider" min="75" max="125" step="5" class="tb-slider" />
+          </div>
           <div class="tb-field tb-row-check">
             <label><input type="checkbox" id="tb-telemetry-check" /> Show Debug Telemetry (FPS / Draws • F3)</label>
           </div>
@@ -523,6 +539,22 @@ export class MenuSystem {
       this.save.updateSettings({ quality: v });
       this.cb.onSettingsChange({ quality: v });
     });
+    this._wireSeg('touch', (v) => {
+      this.save.updateSettings({ touchControls: v });
+      this.cb.onSettingsChange({ touchControls: v });
+    });
+    this.modalEl.querySelector('#tb-topa-slider').addEventListener('input', (e) => {
+      const touchOpacity = Number(e.target.value) / 100;
+      this.modalEl.querySelector('#tb-topa-read').textContent = `${e.target.value}%`;
+      this.save.updateSettings({ touchOpacity });
+      this.cb.onSettingsChange({ touchOpacity });
+    });
+    this.modalEl.querySelector('#tb-tsz-slider').addEventListener('input', (e) => {
+      const touchScale = Number(e.target.value) / 100;
+      this.modalEl.querySelector('#tb-tsz-read').textContent = `${touchScale.toFixed(2).replace(/\.?0+$/, '')}×`;
+      this.save.updateSettings({ touchScale });
+      this.cb.onSettingsChange({ touchScale });
+    });
     this.modalEl.querySelector('#tb-vol-slider').addEventListener('input', (e) => {
       const volume = Number(e.target.value) / 100;
       this.modalEl.querySelector('#tb-vol-read').textContent = `${e.target.value}%`;
@@ -568,8 +600,9 @@ export class MenuSystem {
         <div class="tb-kicker">MATCH PAUSED</div>
         <h2 class="tb-heading">PAUSED</h2>
         <div class="tb-btn-stack">
-          <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm" id="tb-p-resume"><span>RESUME</span></button>
+          <button type="button" class="tb-play-cta chamfer-cta cta-sheen is-sm" id="tb-p-resume"><span>RESUME MATCH</span></button>
           <button type="button" class="tb-sec" id="tb-p-restart">RESTART MATCH</button>
+          <button type="button" class="tb-sec" id="tb-p-settings">SETTINGS</button>
           <button type="button" class="tb-sec" id="tb-p-qual">QUALITY: HIGH</button>
           <button type="button" class="tb-sec" id="tb-p-mute">AUDIO: ON</button>
           <div class="tb-pause-fov">
@@ -585,6 +618,7 @@ export class MenuSystem {
     `;
     this.pauseEl.querySelector('#tb-p-resume').addEventListener('click', () => this.cb.onResume());
     this.pauseEl.querySelector('#tb-p-restart').addEventListener('click', () => this.cb.onRestart());
+    this.pauseEl.querySelector('#tb-p-settings').addEventListener('click', () => this.showPanel('settings'));
     this.pauseEl.querySelector('#tb-p-qual').addEventListener('click', () => this.cb.onCycleQuality());
     this.pauseEl.querySelector('#tb-p-mute').addEventListener('click', () => {
       const muted = !this.save.settings.muted;
@@ -707,6 +741,13 @@ export class MenuSystem {
     const sensVal = Math.round((s.mouseSensitivity ?? 1.0) * 100);
     this.modalEl.querySelector('#tb-sens-slider').value = String(sensVal);
     this.modalEl.querySelector('#tb-sens-read').textContent = `${(sensVal / 100).toFixed(2).replace(/\.?0+$/, '')}×`;
+    this._setSegValue('touch', s.touchControls ?? 'auto');
+    const topa = Math.round((s.touchOpacity ?? 0.9) * 100);
+    this.modalEl.querySelector('#tb-topa-slider').value = String(topa);
+    this.modalEl.querySelector('#tb-topa-read').textContent = `${topa}%`;
+    const tsz = Math.round((s.touchScale ?? 1.0) * 100);
+    this.modalEl.querySelector('#tb-tsz-slider').value = String(tsz);
+    this.modalEl.querySelector('#tb-tsz-read').textContent = `${(tsz / 100).toFixed(2).replace(/\.?0+$/, '')}×`;
     this.modalEl.querySelector('#tb-telemetry-check').checked = Boolean(s.showTelemetry);
 
     const muteBtn = this.menuEl.querySelector('#st-btn-mute');

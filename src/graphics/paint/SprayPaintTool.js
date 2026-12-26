@@ -272,6 +272,7 @@ export class SprayPaintTool {
     this._onPointerMove = this._onPointerMove.bind(this);
     this._onPointerUp = this._onPointerUp.bind(this);
     this._onKeyDown = this._onKeyDown.bind(this);
+    this._activePointers = new Set();
   }
 
   attach(onDirty, onAltClickMesh = null) {
@@ -475,7 +476,28 @@ export class SprayPaintTool {
   }
 
   _onPointerDown(event) {
-    if (!this.enabled || event.button !== 0 || event.target !== this.domElement) return;
+    if (!this.enabled || event.target !== this.domElement) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+    this._activePointers.add(event.pointerId);
+    // 2+ fingers (pinch-zoom / orbit) -> cancel active paint stroke so OrbitControls handles camera!
+    if (this._activePointers.size >= 2) {
+      if (this._painting) {
+        this._painting = false;
+        if (this._activeGroup) {
+          for (const m of this._activeGroup) {
+            m.geometry?.dispose?.();
+            m.material?.dispose?.();
+            this.carRig?.decalGroup?.remove(m);
+          }
+          this._strokeGroups.pop();
+          this._activeGroup = null;
+        }
+      }
+      this.cursorRing.visible = false;
+      return;
+    }
+
     this._updateNDC(event);
 
     // Alt+Click tags/untags ANY mesh on the car as bodyPaint!
@@ -500,6 +522,7 @@ export class SprayPaintTool {
 
   _onPointerMove(event) {
     if (!this.enabled) return;
+    if (this._activePointers.size >= 2) return;
     this._updateNDC(event);
     const hit = this._raycast(event.altKey ? this.carRig?.solidMeshes : this.carRig?.paintableMeshes);
     this._updateCursor(hit);
@@ -512,7 +535,9 @@ export class SprayPaintTool {
     }
   }
 
-  _onPointerUp() {
+  _onPointerUp(event) {
+    if (event?.pointerId !== undefined) this._activePointers.delete(event.pointerId);
+    else this._activePointers.clear();
     this._painting = false;
     if (this._activeGroup && this._activeGroup.length === 0) {
       this._strokeGroups.pop();

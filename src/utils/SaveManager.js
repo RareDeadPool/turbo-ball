@@ -61,6 +61,9 @@ export function createDefaultSave() {
       lastDuration: 180,
       playerName: 'ADITYA',
       mpServerUrl: '',
+      touchControls: 'auto', // 'auto' | 'on' | 'off'
+      touchOpacity: 0.9,
+      touchScale: 1.0,
     },
     garage: {
       selectedCarId: 'terminator',

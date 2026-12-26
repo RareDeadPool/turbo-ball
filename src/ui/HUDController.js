@@ -38,7 +38,30 @@ export class HUDController {
     this._orangeScoreEl = document.createElement('span');
     this._orangeScoreEl.className = 'score-team score-orange';
     this._orangeScoreEl.textContent = '0';
-    scoreBar.append(this._blueScoreEl, this._clockEl, this._orangeScoreEl);
+    this._scoreTapBtn = document.createElement('button');
+    this._scoreTapBtn.type = 'button';
+    this._scoreTapBtn.className = 'score-tab-btn';
+    this._scoreTapBtn.title = 'Toggle Scoreboard';
+    this._scoreTapBtn.textContent = 'STATS';
+    this._scoreTapBtn.addEventListener('click', () => this._callbacks.onToggleScoreboard?.());
+    scoreBar.append(this._blueScoreEl, this._clockEl, this._orangeScoreEl, this._scoreTapBtn);
+
+    // Top-left Touch Pause & Fullscreen controls (44px+ hit targets)
+    this._matchCtrlBar = document.createElement('div');
+    this._matchCtrlBar.className = 'match-ctrl-bar';
+    this._pauseBtn = document.createElement('button');
+    this._pauseBtn.type = 'button';
+    this._pauseBtn.className = 'match-ctrl-btn';
+    this._pauseBtn.setAttribute('aria-label', 'Pause Match');
+    this._pauseBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    this._pauseBtn.addEventListener('click', () => this._callbacks.onPauseToggle?.());
+    this._fsBtn = document.createElement('button');
+    this._fsBtn.type = 'button';
+    this._fsBtn.className = 'match-ctrl-btn';
+    this._fsBtn.setAttribute('aria-label', 'Toggle Fullscreen');
+    this._fsBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>';
+    this._fsBtn.addEventListener('click', () => this._callbacks.onRequestFullscreen?.());
+    this._matchCtrlBar.append(this._pauseBtn, this._fsBtn);
 
     // Top-right event feed
     this._feedEl = document.createElement('div');
@@ -134,6 +157,7 @@ export class HUDController {
       this._nameplateLayer,
       this._ballArrow,
       scoreBar,
+      this._matchCtrlBar,
       this._feedEl,
       this._calloutWrap,
       this._diag,

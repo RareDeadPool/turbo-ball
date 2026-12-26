@@ -184,8 +184,12 @@ export class CarController {
         ? this.physics.castRay(frontOrigin, frontDir, cfg.rayLength + 0.65, body)
         : null;
 
-    const throttle = (controls.accelerate ? 1 : 0) - (controls.brake ? 1 : 0);
-    const rawSteer = (controls.steerRight ? 1 : 0) - (controls.steerLeft ? 1 : 0);
+    const throttle = Number.isFinite(controls.analogThrottle)
+      ? Math.max(-1, Math.min(1, controls.analogThrottle))
+      : (controls.accelerate ? 1 : 0) - (controls.brake ? 1 : 0);
+    const rawSteer = Number.isFinite(controls.analogSteer)
+      ? Math.max(-1, Math.min(1, controls.analogSteer))
+      : (controls.steerRight ? 1 : 0) - (controls.steerLeft ? 1 : 0);
     const airRoll = (controls.airRollRight ? 1 : 0) - (controls.airRollLeft ? 1 : 0);
     const wantBoost = Boolean(controls.boost && this.car.boost > 0);
     const handbrake = Boolean(controls.handbrake);

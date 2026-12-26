@@ -39,6 +39,9 @@ import { MultiplayerClient } from '../net/MultiplayerClient.js';
 import { SnapshotBuffer } from '../net/SnapshotBuffer.js';
 import { MultiplayerOverlay } from '../ui/MultiplayerOverlay.js';
 import { MatchLoadingScreen } from '../ui/LoadingScreens.js';
+import { OrientationManager } from '../mobile/OrientationManager.js';
+import { TouchControls } from '../mobile/TouchControls.js';
+import { tuneQualityForMobile, isMobileDevice } from '../mobile/MobileOptimizer.js';
 import { resolveCarRig } from '../graphics/cars/CarRegistry.js';
 import { GLBCarLoader } from '../graphics/cars/GLBCarLoader.js';
 import { applyDecalsToRig } from '../graphics/paint/SprayPaintTool.js';
@@ -73,7 +76,13 @@ export class Game {
 
     this.save = new SaveManager();
     this.fsm = new GameStateManager(GAME_STATES.MAIN_MENU);
-    this.quality = getQualityPreset(this.save.settings.quality ?? CONFIG.renderer.defaultQuality);
+    this.quality = tuneQualityForMobile(
+      getQualityPreset(this.save.settings.quality ?? CONFIG.renderer.defaultQuality),
+    );
+    this.orientation = null;
+    this.touchControls = null;
+    this._tabPinned = false;
+    this._resumeGraceTimer = 0;
 
     this.input = null;
     this.hud = null;
@@ -194,6 +203,35 @@ export class Game {
         onMainMenu: () => this.returnToMainMenu(),
         onReturnToParty: () => this.returnToParty(),
         onCycleQuality: () => this.cycleQuality(),
+        onPauseToggle: () => this.togglePause(),
+        onRequestFullscreen: () => this.orientation?.requestLandscapeFullscreen(),
+        onToggleScoreboard: () => { this._tabPinned = !this._tabPinned; },
+      });
+      this.orientation = new OrientationManager(this.hud.root, {
+        onForcePause: () => {
+          if (this.fsm.canPause && this.fsm.state !== GAME_STATES.PAUSED) {
+            this.togglePause(true);
+          }
+        },
+        onResizeNeeded: () => this.resizeManager?.forceUpdate(),
+      });
+      this.touchControls = new TouchControls(this.hud.root, {
+        onJump: () => {
+          if (this.fsm.isDrivingLocked || this.fsm.state === GAME_STATES.PAUSED) return;
+          if (this.isMultiplayer) {
+            this._mpJumpSeq += 1;
+            const ctrl = this._getPlayerControls();
+            this.mp?.sendInput(ctrl, this._mpJumpSeq);
+          } else {
+            this.playerController?.queueJumpPress();
+          }
+        },
+        onRecenter: () => this.toggleBallCam(),
+      });
+      this.touchControls.setConfig({
+        mode: this.save.settings.touchControls ?? 'auto',
+        opacity: this.save.settings.touchOpacity ?? 0.9,
+        scale: this.save.settings.touchScale ?? 1.0,
       });
       this.hud.setStatus('Loading Glacial Dome...');
       this.matchLoader = new MatchLoadingScreen(this.hud.root);
@@ -541,6 +579,9 @@ export class Game {
     if (this.fsm.state === GAME_STATES.GARAGE) {
       await this.closeGarage();
     }
+    if (isMobileDevice()) {
+      this.orientation?.requestLandscapeFullscreen();
+    }
     this.audio?.unlock();
     this.mpOverlay?.hideForMatch();
     this.hud?.menus.openModeSelect(false);
@@ -861,6 +902,9 @@ export class Game {
       this.isMultiplayer = false;
       this._mpMatchInfo = null;
     }
+    if (isMobileDevice()) {
+      this.orientation?.requestLandscapeFullscreen();
+    }
     this.audio?.unlock();
 
     this._playerTeam = team === 'orange' ? 'orange' : 'blue';
@@ -966,12 +1010,21 @@ export class Game {
 
   _onStateChange(state) {
     this.hud?.setGameState(state, this.match?.isFreeplay ?? false);
+    const inActiveMatch =
+      state === GAME_STATES.PLAYING ||
+      state === GAME_STATES.PRE_KICKOFF ||
+      state === GAME_STATES.OVERTIME;
+    this.orientation?.setMatchActive(inActiveMatch);
+    this.touchControls?.setGameplayActive(inActiveMatch);
     this.chaseCamera?.setMouseLookEnabled(
       state !== GAME_STATES.MAIN_MENU &&
         state !== GAME_STATES.GARAGE &&
         state !== GAME_STATES.PAUSED &&
         this._cameraMode === 'chase',
     );
+    if (state !== GAME_STATES.PLAYING && state !== GAME_STATES.OVERTIME) {
+      this._tabPinned = false;
+    }
 
     if (state === GAME_STATES.PAUSED) {
       if (!this.isMultiplayer) this.loop?.setTimeScale(0);
@@ -1001,9 +1054,14 @@ export class Game {
     }
   }
 
+  _getPlayerControls() {
+    const base = this.input ? this.input.getSnapshot() : {};
+    return this.touchControls ? this.touchControls.mergeIntoControls(base) : base;
+  }
+
   _applySettings(patch) {
     if (patch.quality) {
-      this.quality = getQualityPreset(patch.quality);
+      this.quality = tuneQualityForMobile(getQualityPreset(patch.quality));
       this.renderer?.setQuality(this.quality);
       this.stadium?.setQuality?.(this.quality.id);
       if (this.lighting?.sunLight) {
@@ -1025,6 +1083,17 @@ export class Game {
     }
     if (patch.mouseSensitivity !== undefined) {
       this.chaseCamera?.setSensitivity(patch.mouseSensitivity);
+    }
+    if (
+      patch.touchControls !== undefined ||
+      patch.touchOpacity !== undefined ||
+      patch.touchScale !== undefined
+    ) {
+      this.touchControls?.setConfig({
+        mode: this.save.settings.touchControls ?? 'auto',
+        opacity: this.save.settings.touchOpacity ?? 0.9,
+        scale: this.save.settings.touchScale ?? 1.0,
+      });
     }
     if (patch.showTelemetry !== undefined) {
       this.hud?.setTelemetryVisible(patch.showTelemetry);
@@ -1273,7 +1342,7 @@ export class Game {
       if (this._mpInputAccum >= 1 / 30) {
         this._mpInputAccum = 0;
         const ctrl =
-          state === GAME_STATES.PAUSED || this.fsm.isDrivingLocked ? {} : this.input.getSnapshot();
+          state === GAME_STATES.PAUSED || this.fsm.isDrivingLocked ? {} : this._getPlayerControls();
         this.mp?.sendInput(ctrl, this._mpJumpSeq);
       }
       return;
@@ -1283,7 +1352,7 @@ export class Game {
 
     const locked = this.fsm.isDrivingLocked;
     const isFreeplay = this.match.isFreeplay;
-    const playerControls = locked ? {} : this.input.getSnapshot();
+    const playerControls = locked ? {} : this._getPlayerControls();
 
     // Freeplay infinite boost
     if (isFreeplay && this.playerEntry) {
@@ -1419,12 +1488,20 @@ export class Game {
     }
     this.input.clearTransitions();
 
-    // Hold TAB live scoreboard
-    const showTab = this.fsm.isInMatch && this.fsm.state !== GAME_STATES.MAIN_MENU && this.fsm.state !== GAME_STATES.MATCH_END && this.input.isActionDown('scoreboard');
+    // Hold TAB (desktop) or tap STATS button (mobile) live scoreboard
+    const showTab =
+      this.fsm.isInMatch &&
+      this.fsm.state !== GAME_STATES.MAIN_MENU &&
+      this.fsm.state !== GAME_STATES.MATCH_END &&
+      (this._tabPinned || this.input.isActionDown('scoreboard'));
     this.hud?.setTabBoardVisible(
       showTab,
       showTab ? (this.isMultiplayer ? this._mpStats : this.match.getRosterStats()) : [],
     );
+    this.touchControls?.updateHud({
+      boost: this.playerCar?.boost ?? 100,
+      dodgeReady: this.isMultiplayer ? true : Boolean(this.playerController?.dodgeAvailable),
+    });
 
     if (this._calloutTimer > 0 && this.fsm.state !== GAME_STATES.MATCH_END) {
       this._calloutTimer -= dt;
@@ -1720,6 +1797,8 @@ export class Game {
     this.input?.dispose(); this.input = null;
     this.audio?.dispose(); this.audio = null;
     this.garage?.dispose(); this.garage = null;
+    this.touchControls?.dispose(); this.touchControls = null;
+    this.orientation?.dispose(); this.orientation = null;
     this.matchLoader?.dispose(); this.matchLoader = null;
     this.mpOverlay?.dispose(); this.mpOverlay = null;
     this.mp?.disconnect(); this.mp = null;
