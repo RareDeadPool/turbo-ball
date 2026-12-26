@@ -1,52 +1,92 @@
 /**
- * Smart role-based 1v1 / 2v2 Team AI Controller (zero physics cheating).
+ * Upgraded role-based 1v1 / 2v2 Team AI Controller (zero physics cheating).
  *
- * Features:
- * - Re-evaluates team roles every ~250ms: 'STRIKER' vs 'SUPPORT' (yields to human when player is closer).
- * - Kickoff coordination: diagonal/closest car rushes ball; back car guards goal or grabs corner boost.
- * - Teammate anti-clumping separation steering so 2v2 bots never pile up.
- * - Gravity + bounce + wall-rebound multi-step ball prediction.
- * - Boost pad seeking (<25% off-ball), powerslide U-turns, and >0.8s wall/post stuck recovery.
- * - 3 difficulty tiers: 'rookie', 'pro', 'allstar'.
+ * Drives strictly through standard CarController inputs:
+ * - Dynamic Striker / Support rotation every ~220ms (strict closest-car kickoff override).
+ * - Explosive kickoff rushes with timed dodge flips & corner-boost Support routing.
+ * - Multi-step ball prediction with bounce/wall-rebound & landing-zone interception.
+ * - Open-corner goalie-aware shot placement + side-wall corner clears (own-goal prevention).
+ * - Wide shadow-defense rotation loops around the ball toward back-post.
+ * - Reactive goal-line jump/dodge saves & upright airborne recovery (air roll + pitch).
+ * - Dual-tier boost routing (large pads off-ball + en-route small pads).
+ * - Deterministic per-bot personality variance across Rookie / Pro / All-Star tiers.
  */
 export const AI_DIFFICULTIES = Object.freeze({
   rookie: Object.freeze({
     id: 'rookie',
     label: 'Rookie',
-    predictSteps: 6,
-    boostThreshold: 24,
-    boostMaxSpeed: 32,
-    flipRange: 8.0,
-    flipCooldown: 3.1,
+    predictSteps: 8,
+    landingSteps: 0,
+    boostThreshold: 22,
+    boostMaxSpeed: 33,
+    flipRange: 7.8,
+    flipCooldown: 2.9,
     allowPadRouting: false,
+    allowSmallPadNudge: false,
+    openCornerAim: false,
+    kickoffFlip: false,
+    jumpSaves: false,
+    airRecover: false,
     steerDeadzone: 0.14,
-    reactionLag: 0.14,
+    reactionLag: 0.16,
   }),
   pro: Object.freeze({
     id: 'pro',
     label: 'Pro',
-    predictSteps: 22,
-    boostThreshold: 10,
-    boostMaxSpeed: 46,
-    flipRange: 10.2,
-    flipCooldown: 1.45,
+    predictSteps: 26,
+    landingSteps: 44,
+    boostThreshold: 8,
+    boostMaxSpeed: 47,
+    flipRange: 6.4,
+    flipCooldown: 1.35,
     allowPadRouting: true,
-    steerDeadzone: 0.075,
-    reactionLag: 0.04,
+    allowSmallPadNudge: true,
+    openCornerAim: true,
+    kickoffFlip: true,
+    jumpSaves: true,
+    airRecover: true,
+    steerDeadzone: 0.068,
+    reactionLag: 0.035,
   }),
   allstar: Object.freeze({
     id: 'allstar',
     label: 'All-Star',
-    predictSteps: 36,
-    boostThreshold: 4,
-    boostMaxSpeed: 50,
-    flipRange: 11.4,
-    flipCooldown: 1.05,
+    predictSteps: 40,
+    landingSteps: 64,
+    boostThreshold: 2,
+    boostMaxSpeed: 54,
+    flipRange: 6.9,
+    flipCooldown: 0.92,
     allowPadRouting: true,
-    steerDeadzone: 0.045,
+    allowSmallPadNudge: true,
+    openCornerAim: true,
+    kickoffFlip: true,
+    jumpSaves: true,
+    airRecover: true,
+    steerDeadzone: 0.04,
     reactionLag: 0.0,
   }),
 });
+
+function hashString(str = '') {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+function rotateVec(vx, vy, vz, q) {
+  const tx = 2 * (q.y * vz - q.z * vy);
+  const ty = 2 * (q.z * vx - q.x * vz);
+  const tz = 2 * (q.x * vy - q.y * vx);
+  return {
+    x: vx + q.w * tx + (q.y * tz - q.z * ty),
+    y: vy + q.w * ty + (q.z * tx - q.x * tz),
+    z: vz + q.w * tz + (q.x * ty - q.y * tx),
+  };
+}
 
 export class TeamAIController {
   constructor(arena, { difficulty = 'pro', boostPadSpecs = [] } = {}) {
@@ -56,7 +96,8 @@ export class TeamAIController {
 
     this._roleTimer = 0;
     this._roles = new Map(); // carId -> 'striker' | 'support'
-    this._botStates = new Map(); // carId -> per-bot timers
+    this._botStates = new Map();
+    this._stats = { flips: 0, saves: 0, airRecovers: 0, padRoutes: 0 };
   }
 
   setDifficulty(id) {
@@ -72,6 +113,7 @@ export class TeamAIController {
       s.stuckTimer = 0;
       s.reverseTimer = 0;
       s.reactionTimer = 0;
+      s.lastAction = 'idle';
     }
   }
 
@@ -80,9 +122,14 @@ export class TeamAIController {
     this._botStates.clear();
   }
 
+  getDebugStats() {
+    return { ...this._stats };
+  }
+
   _getBotState(id) {
     let s = this._botStates.get(id);
     if (!s) {
+      const seed = hashString(id);
       s = {
         flipCooldown: 0,
         pendingFlip: 0,
@@ -90,6 +137,12 @@ export class TeamAIController {
         reverseTimer: 0,
         reactionTimer: 0,
         cachedTarget: { x: 0, z: 0 },
+        lastAction: 'idle',
+        personality: {
+          aggression: 0.88 + seed * 0.24,      // 0.88 .. 1.12
+          boostHunger: 28 + Math.round(seed * 16), // 28 .. 44
+          preferredPost: seed > 0.5 ? 1 : -1,
+        },
       };
       this._botStates.set(id, s);
     }
@@ -115,6 +168,8 @@ export class TeamAIController {
       if (y < 2.0) {
         y = 2.0;
         vy = Math.abs(vy) * 0.68;
+        vx *= 0.96;
+        vz *= 0.96;
       }
       if (x > halfW) {
         x = halfW;
@@ -123,10 +178,10 @@ export class TeamAIController {
         x = -halfW;
         vx = Math.abs(vx) * 0.72;
       }
-      if (z > halfL && Math.abs(x) > 8.5) {
+      if (z > halfL && Math.abs(x) > 8.6) {
         z = halfL;
         vz = -Math.abs(vz) * 0.72;
-      } else if (z < -halfL && Math.abs(x) > 8.5) {
+      } else if (z < -halfL && Math.abs(x) > 8.6) {
         z = -halfL;
         vz = Math.abs(vz) * 0.72;
       }
@@ -134,8 +189,35 @@ export class TeamAIController {
     return { x, y, z, vx, vy, vz };
   }
 
-  /** Evaluates all active cars every ~250ms to assign clean striker / support roles per team. */
-  _updateRoles(entries, ballState) {
+  /** Simulates ahead until a high airborne ball drops back to car-reachable height. */
+  predictLanding(ballState, maxSteps) {
+    if (maxSteps <= 0 || ballState.position.y <= 3.8) {
+      return this.predictBall(ballState, Math.min(20, this.difficulty.predictSteps));
+    }
+    const dt = 0.03;
+    const halfW = this.arena.width * 0.5 - 2.0;
+    const halfL = this.arena.length * 0.5 - 2.0;
+    let { x, y, z } = ballState.position;
+    let { x: vx, y: vy, z: vz } = ballState.linearVelocity;
+
+    for (let i = 0; i < maxSteps; i++) {
+      vy -= 9.81 * dt;
+      x += vx * dt;
+      y += vy * dt;
+      z += vz * dt;
+      if (x > halfW) { x = halfW; vx = -Math.abs(vx) * 0.72; }
+      else if (x < -halfW) { x = -halfW; vx = Math.abs(vx) * 0.72; }
+      if (z > halfL && Math.abs(x) > 8.6) { z = halfL; vz = -Math.abs(vz) * 0.72; }
+      else if (z < -halfL && Math.abs(x) > 8.6) { z = -halfL; vz = Math.abs(vz) * 0.72; }
+      if (y <= 3.4) {
+        return { x, y: Math.max(2.0, y), z, vx, vy, vz };
+      }
+    }
+    return { x, y: Math.max(2.0, y), z, vx, vy, vz };
+  }
+
+  /** Evaluates all active cars every ~220ms to assign clean striker / support roles per team. */
+  _updateRoles(entries, ballState, isKickoff) {
     for (const team of ['blue', 'orange']) {
       const teamEntries = entries.filter((e) => e.car.team === team);
       if (teamEntries.length === 0) continue;
@@ -148,10 +230,17 @@ export class TeamAIController {
       const scored = teamEntries.map((e) => {
         const p = e.car.currState.position;
         const dBall = Math.hypot(ballState.position.x - p.x, ballState.position.z - p.z);
-        const behindBall = (ballState.position.z - p.z) * attackSign > 1.0;
-        // Favor cars already behind the ball and closer to it; slight bias to human player!
-        let cost = dBall + (behindBall ? -5.5 : 8.5);
-        if (!e.car.isBot) cost -= 4.0;
+        if (isKickoff) {
+          // Strict closest-car kickoff rule (no human bias hesitation!)
+          return { id: e.car.id, cost: dBall };
+        }
+        const behindBall = (ballState.position.z - p.z) * attackSign > 1.2;
+        const v = e.car.currState.linearVelocity;
+        const approachingSpeed = (v.x * (ballState.position.x - p.x) + v.z * (ballState.position.z - p.z)) / Math.max(1, dBall);
+        let cost = dBall - Math.max(-6, Math.min(8, approachingSpeed * 0.35)) + (behindBall ? -6.5 : 10.5);
+        // Low-boost off-ball bots yield slightly to teammates with boost
+        if (e.car.boost < 15 && dBall > 14) cost += 6.0;
+        if (!e.car.isBot) cost -= 3.0;
         return { id: e.car.id, cost };
       });
       scored.sort((a, b) => a.cost - b.cost);
@@ -178,32 +267,60 @@ export class TeamAIController {
       return out;
     }
 
+    const isKickoff =
+      Math.hypot(ballState.position.x, ballState.position.z) < 3.0 &&
+      Math.hypot(ballState.linearVelocity.x, ballState.linearVelocity.z) < 1.5;
+
     this._roleTimer -= dt;
-    if (this._roleTimer <= 0 || this._roles.size === 0) {
-      this._roleTimer = 0.25;
-      this._updateRoles(entries, ballState);
+    if (this._roleTimer <= 0 || this._roles.size === 0 || isKickoff) {
+      this._roleTimer = isKickoff ? 0.1 : 0.22;
+      this._updateRoles(entries, ballState, isKickoff);
     }
 
     for (const entry of entries) {
       if (!entry.car.isBot) continue;
-      const allies = entries.filter((other) => other.car.team === entry.car.team && other.car.id !== entry.car.id);
-      const controls = this._computeBotControls(dt, entry, allies, ballState, activeBoostPads);
+      const allies = entries.filter((o) => o.car.team === entry.car.team && o.car.id !== entry.car.id);
+      const enemies = entries.filter((o) => o.car.team !== entry.car.team);
+      const controls = this._computeBotControls(dt, entry, allies, enemies, ballState, activeBoostPads, isKickoff);
       out.set(entry.car.id, controls);
     }
     return out;
   }
 
-  _computeBotControls(dt, entry, allies, ballState, activeBoostPads) {
+  _pickOpenGoalX(enemies, attackGoalZ) {
+    if (!this.difficulty.openCornerAim || enemies.length === 0) return 0;
+    // Sample left (-5.8), center (0), right (+5.8) goal mouth and pick farthest from defenders!
+    const lanes = [-5.8, -2.5, 2.5, 5.8];
+    let bestX = 0;
+    let bestClearance = -Infinity;
+    for (const lx of lanes) {
+      let minD = Infinity;
+      for (const en of enemies) {
+        const ep = en.car.currState.position;
+        const d = Math.hypot(ep.x - lx, ep.z - attackGoalZ);
+        if (d < minD) minD = d;
+      }
+      if (minD > bestClearance) {
+        bestClearance = minD;
+        bestX = lx;
+      }
+    }
+    return bestX;
+  }
+
+  _computeBotControls(dt, entry, allies, enemies, ballState, activeBoostPads, isKickoff) {
     const { car, controller } = entry;
     const diff = this.difficulty;
     const st = this._getBotState(car.id);
     const role = this.getRole(car.id);
+    const pers = st.personality;
 
     if (st.flipCooldown > 0) st.flipCooldown = Math.max(0, st.flipCooldown - dt);
     if (st.pendingFlip > 0) {
       st.pendingFlip -= dt;
       if (st.pendingFlip <= 0 && controller.dodgeAvailable && !car.grounded) {
         controller.queueJumpPress();
+        this._stats.flips += 1;
       }
     }
 
@@ -211,38 +328,55 @@ export class TeamAIController {
     const rot = car.currState.rotation;
     const speed = car.currState.speed;
 
-    // Car local forward (+Z rotated by rigid-body quaternion)
-    const fx = 2 * (rot.x * rot.z + rot.w * rot.y);
-    const fz = 1 - 2 * (rot.x * rot.x + rot.y * rot.y);
-    const fLen = Math.hypot(fx, fz) || 1;
-    const carFwdX = fx / fLen;
-    const carFwdZ = fz / fLen;
+    const fwd = rotateVec(0, 0, 1, rot);
+    const up = rotateVec(0, 1, 0, rot);
+    const right = rotateVec(1, 0, 0, rot);
+    const fLen = Math.hypot(fwd.x, fwd.z) || 1;
+    const carFwdX = fwd.x / fLen;
+    const carFwdZ = fwd.z / fLen;
 
-    // Wall / post stuck recovery (>0.8s at low speed)
+    // 1. Airborne upright recovery (when not mid-dodge) so bots land cleanly on all 4 wheels!
+    if (!car.grounded && controller.state !== 'dodging' && diff.airRecover && st.pendingFlip <= 0) {
+      const pitchErr = fwd.y; // >0 nose up => press W (accelerate) to pitch nose down
+      const rollErr = right.y; // >0 right wing high => airRollRight to level out
+      this._stats.airRecovers += 1;
+      return {
+        accelerate: pitchErr > 0.14,
+        brake: pitchErr < -0.18,
+        steerLeft: false,
+        steerRight: false,
+        boost: up.y > 0.85 && car.boost > 20 && isKickoff,
+        handbrake: false,
+        airRollLeft: rollErr < -0.12,
+        airRollRight: rollErr > 0.12,
+      };
+    }
+
+    // 2. Wall / post stuck recovery (>0.75s stalled)
     if (st.reverseTimer > 0) {
       st.reverseTimer -= dt;
+      st.lastAction = 'recover';
       return {
         accelerate: false,
         brake: true,
-        steerLeft: pos.x > 0,
-        steerRight: pos.x <= 0,
+        steerLeft: pos.x >= 0,
+        steerRight: pos.x < 0,
         boost: false,
         handbrake: false,
         airRollLeft: false,
         airRollRight: false,
       };
     }
-    if (car.grounded && speed < 1.8) {
+    if (car.grounded && speed < 1.9) {
       st.stuckTimer += dt;
-      if (st.stuckTimer > 0.8) {
+      if (st.stuckTimer > 0.75) {
         st.stuckTimer = 0;
-        st.reverseTimer = 0.55;
+        st.reverseTimer = 0.52;
       }
     } else {
       st.stuckTimer = 0;
     }
 
-    // Team orientation: Blue defends +Z / attacks -Z; Orange defends -Z / attacks +Z
     const isBlue = car.team === 'blue';
     const attackSign = isBlue ? -1 : 1;
     const halfL = this.arena.length * 0.5;
@@ -251,20 +385,33 @@ export class TeamAIController {
 
     const rawDist = Math.hypot(ballState.position.x - pos.x, ballState.position.z - pos.z);
     const dynSteps = Math.max(2, Math.min(diff.predictSteps, Math.round((rawDist / Math.max(12, speed + 8)) * 22)));
-    const pred = this.predictBall(ballState, dynSteps);
+    let pred = this.predictBall(ballState, dynSteps);
 
-    const toGoalX = -pred.x;
-    const toGoalZ = attackGoalZ - pred.z;
-    const bgLen = Math.hypot(toGoalX, toGoalZ) || 1;
-    const shootDirX = toGoalX / bgLen;
-    const shootDirZ = toGoalZ / bgLen;
+    // Bounce-landing interception for high wall/aerial pops!
+    if (diff.landingSteps > 0 && pred.y > 4.6 && !isKickoff) {
+      pred = this.predictLanding(ballState, diff.landingSteps);
+    }
 
-    const behindBall = (pred.z - pos.z) * attackSign > 1.2;
+    const ballInOwnHalf = pred.z * (-attackSign) > 4;
+    const ballInOwnCorner = pred.z * (-attackSign) > 20 && Math.abs(pred.x) > 15;
+    const urgentThreat = pred.z * (-attackSign) > 18 && ballState.linearVelocity.z * (-attackSign) > 1.8;
+
+    // Smart shot target: clear outward along side-wall from own corner, else snipe open goal corner!
+    let aimX = this._pickOpenGoalX(enemies, attackGoalZ);
+    let aimZ = attackGoalZ;
+    if (ballInOwnCorner) {
+      aimX = pred.x >= 0 ? 25 : -25;
+      aimZ = pred.z + attackSign * 24;
+    }
+
+    const toAimX = aimX - pred.x;
+    const toAimZ = aimZ - pred.z;
+    const aLen = Math.hypot(toAimX, toAimZ) || 1;
+    const shootDirX = toAimX / aLen;
+    const shootDirZ = toAimZ / aLen;
+
+    const behindBall = (pred.z - pos.z) * attackSign > 1.1;
     const distToPred = Math.hypot(pred.x - pos.x, pred.z - pos.z);
-    const isKickoff = Math.hypot(ballState.position.x, ballState.position.z) < 2.5 &&
-      Math.hypot(ballState.linearVelocity.x, ballState.linearVelocity.z) < 1.5;
-    const ballInOwnHalf = pred.z * (-attackSign) > 6;
-    const urgentThreat = pred.z * (-attackSign) > 22 && ballState.linearVelocity.z * (-attackSign) > 1.2;
 
     st.reactionTimer -= dt;
     let targetX = st.cachedTarget.x;
@@ -275,50 +422,84 @@ export class TeamAIController {
 
       if (role === 'striker') {
         if (isKickoff) {
+          st.lastAction = 'kickoff';
           targetX = 0;
           targetZ = 0;
         } else if (urgentThreat && !behindBall) {
-          const postSide = pred.x >= 0 ? -5.0 : 5.0;
-          targetX = Math.max(-8, Math.min(8, pred.x * 0.55 + postSide * 0.25));
-          targetZ = defendGoalZ + attackSign * 3.5;
+          // Sprint hard to goal-line back-post to cut off shot
+          st.lastAction = 'save-rotate';
+          const postSide = pred.x >= 0 ? -4.8 : 4.8;
+          targetX = Math.max(-7.5, Math.min(7.5, pred.x * 0.45 + postSide * 0.55));
+          targetZ = defendGoalZ + attackSign * 3.8;
         } else if (behindBall) {
-          const offset = distToPred > 16 ? 5.2 : distToPred > 8 ? 2.4 : 0.4;
+          // Crisp behind-ball approach aligned cleanly with open-corner shot line!
+          st.lastAction = ballInOwnCorner ? 'clear' : 'shoot';
+          const offset = distToPred > 18 ? 5.6 : distToPred > 9 ? 2.6 : 0.35;
           targetX = pred.x - shootDirX * offset;
           targetZ = pred.z - shootDirZ * offset;
         } else {
+          // Wide shadow-rotation bubble so we NEVER poke an own-goal while looping back!
+          st.lastAction = 'rotate-wide';
           const side = pos.x >= pred.x ? 1 : -1;
-          targetX = pred.x + side * (distToPred < 12 ? 9.5 : 7.5);
-          targetZ = pred.z - attackSign * 10.5;
+          targetX = pred.x + side * (distToPred < 14 ? 12.5 : 9.0);
+          targetZ = pred.z - attackSign * 13.0;
         }
       } else {
         // SUPPORT / GOALIE role
-        const needBoost = diff.allowPadRouting && car.boost < 25 && !urgentThreat && this.boostPadSpecs.length > 0;
+        const needBoost =
+          diff.allowPadRouting &&
+          car.boost < pers.boostHunger &&
+          !urgentThreat &&
+          this.boostPadSpecs.length > 0;
+
         if (isKickoff) {
-          // Back car grabs a close boost pad or guards net briefly on kickoff!
-          targetX = pos.x * 0.35;
-          targetZ = defendGoalZ + attackSign * 8.0;
-        } else if (needBoost) {
-          const pad = this._pickBoostPad(pos, pred, activeBoostPads, attackSign);
+          // Grab closest corner full-boost pad on kickoff when available!
+          const pad = diff.allowPadRouting ? this._pickLargePad(pos, pred, activeBoostPads, attackSign, allies) : null;
           if (pad) {
+            st.lastAction = 'kickoff-boost';
             targetX = pad.position.x;
             targetZ = pad.position.z;
+            this._stats.padRoutes += 1;
           } else {
+            st.lastAction = 'kickoff-guard';
+            targetX = pos.x * 0.35;
+            targetZ = defendGoalZ + attackSign * 9.0;
+          }
+        } else if (needBoost) {
+          const pad = this._pickLargePad(pos, pred, activeBoostPads, attackSign, allies);
+          if (pad) {
+            st.lastAction = 'get-boost';
+            targetX = pad.position.x;
+            targetZ = pad.position.z;
+            this._stats.padRoutes += 1;
+          } else {
+            st.lastAction = 'shadow-mid';
             targetX = Math.max(-14, Math.min(14, pred.x * 0.35));
             targetZ = defendGoalZ + attackSign * 14;
           }
         } else if (ballInOwnHalf || urgentThreat) {
-          // Rotate back-post to protect the net cleanly!
-          const backPostX = pred.x >= 0 ? -4.5 : 4.5;
-          targetX = Math.max(-9, Math.min(9, pred.x * 0.4 + backPostX * 0.6));
-          targetZ = defendGoalZ + attackSign * 6.5;
+          // Back-post defense (avoids crowding same post as teammate!)
+          st.lastAction = 'backpost';
+          const postSign = Math.abs(pred.x) > 4 ? (pred.x > 0 ? -1 : 1) : pers.preferredPost;
+          targetX = Math.max(-8.2, Math.min(8.2, pred.x * 0.32 + postSign * 4.8));
+          targetZ = defendGoalZ + attackSign * 5.8;
         } else {
-          // Hold smart midfield support position ready for rebounds / passes
-          targetX = Math.max(-16, Math.min(16, pred.x * 0.5));
-          targetZ = pred.z - attackSign * 24;
+          // Offensive rebound shadow lane ready for passes / boomer shots
+          st.lastAction = 'rebound-lane';
+          targetX = Math.max(-16, Math.min(16, pred.x * 0.48));
+          targetZ = pred.z - attackSign * (21 / pers.aggression);
         }
       }
 
-      // Clamp target safely inside flat playable floor
+      // Opportunistic small-pad nudge along rotation path (free +12 boost!)
+      if (diff.allowSmallPadNudge && car.boost < 72 && !isKickoff && !urgentThreat && st.lastAction !== 'shoot') {
+        const smallPad = this._pickEnRouteSmallPad(pos, targetX, targetZ, activeBoostPads);
+        if (smallPad) {
+          targetX = smallPad.position.x;
+          targetZ = smallPad.position.z;
+        }
+      }
+
       targetX = Math.max(-28, Math.min(28, targetX));
       targetZ = Math.max(-47, Math.min(47, targetZ));
       st.cachedTarget.x = targetX;
@@ -331,8 +512,8 @@ export class TeamAIController {
       const dx = pos.x - ap.x;
       const dz = pos.z - ap.z;
       const d = Math.hypot(dx, dz);
-      if (d > 0.1 && d < 8.5) {
-        const push = (1 - d / 8.5) * 9.0;
+      if (d > 0.1 && d < 9.0) {
+        const push = (1 - d / 9.0) * 10.0;
         targetX = Math.max(-28, Math.min(28, targetX + (dx / d) * push));
         targetZ = Math.max(-47, Math.min(47, targetZ + (dz / d) * push));
       }
@@ -344,41 +525,62 @@ export class TeamAIController {
     const dirX = toTX / tLen;
     const dirZ = toTZ / tLen;
 
-    // Verified right-handed XZ steering against CarController:
-    //   crossY < 0 => steerLeft, crossY > 0 => steerRight!
+    // Verified XZ steering against CarController: crossY < 0 => steerLeft, crossY > 0 => steerRight
     const forwardDot = carFwdX * dirX + carFwdZ * dirZ;
     const crossY = carFwdX * dirZ - carFwdZ * dirX;
 
     const steerLeft = crossY < -diff.steerDeadzone;
     const steerRight = crossY > diff.steerDeadzone;
 
-    const holdingGoal = role === 'support' && tLen < 5.5 && !urgentThreat;
+    const holdingGoal = role === 'support' && tLen < 5.0 && !urgentThreat && st.lastAction === 'backpost';
     const accelerate = !holdingGoal && (forwardDot > -0.45 || tLen > 12);
-    const brake = holdingGoal ? speed > 2.5 : !accelerate;
-    const handbrake = car.grounded && speed > 9 && (forwardDot < 0.25 || Math.abs(crossY) > 0.68);
+    const brake = holdingGoal ? speed > 2.2 : !accelerate;
+    const handbrake = car.grounded && speed > 8.5 && (forwardDot < 0.28 || Math.abs(crossY) > 0.66);
     const boost =
       !holdingGoal &&
       car.grounded &&
       car.boost > diff.boostThreshold &&
-      forwardDot > 0.84 &&
+      forwardDot > 0.82 &&
       speed < diff.boostMaxSpeed &&
-      ((role === 'striker' && (isKickoff || distToPred > 10 || behindBall)) || urgentThreat || tLen > 18);
+      ((role === 'striker' && (isKickoff || distToPred > 9 || behindBall)) ||
+        urgentThreat ||
+        st.lastAction === 'kickoff-boost' ||
+        tLen > 17);
 
-    // Timed front-flip strike (or dead-straight midfield flip when low on boost)
-    if (st.flipCooldown <= 0 && car.grounded && speed > 13 && role === 'striker') {
-      const canStrike = (isKickoff || behindBall) && forwardDot > 0.95 && distToPred < diff.flipRange && pred.y < 5.2;
+    // Timed low flips: kickoff strikes, power-shots, reactive jump saves & straight midfield speed-flips!
+    // Never flip while already elevated (prevents soaring over the ball on contact!).
+    if (st.flipCooldown <= 0 && car.grounded && pos.y < 1.35 && speed > 11.5) {
+      const canKickoffFlip =
+        diff.kickoffFlip &&
+        isKickoff &&
+        role === 'striker' &&
+        forwardDot > 0.97 &&
+        distToPred < 6.2 &&
+        distToPred > 2.2;
+      const canStrike =
+        role === 'striker' &&
+        !isKickoff &&
+        behindBall &&
+        forwardDot > 0.95 &&
+        distToPred < diff.flipRange &&
+        distToPred > 2.2 &&
+        pred.y < 3.9;
+      const canJumpSave = diff.jumpSaves && urgentThreat && distToPred < 8.5 && pred.y < 5.2 && forwardDot > 0.88;
       const canSpeedFlip =
         diff.allowPadRouting &&
+        !isKickoff &&
         forwardDot > 0.99 &&
-        Math.abs(targetX - pos.x) < 4 &&
-        distToPred > 44 &&
-        speed > 18 &&
-        speed < 30 &&
-        car.boost < 28;
-      if (canStrike || canSpeedFlip) {
+        Math.abs(targetX - pos.x) < 4.0 &&
+        distToPred > 36 &&
+        speed > 17 &&
+        speed < 32 &&
+        car.boost < 32;
+
+      if (canKickoffFlip || canStrike || canJumpSave || canSpeedFlip) {
         controller.queueJumpPress();
         st.flipCooldown = diff.flipCooldown;
-        st.pendingFlip = canStrike ? 0.13 : 0.17;
+        st.pendingFlip = canJumpSave ? 0.08 : canKickoffFlip || canStrike ? 0.065 : 0.14;
+        if (canJumpSave) this._stats.saves += 1;
       }
     }
 
@@ -394,23 +596,49 @@ export class TeamAIController {
     };
   }
 
-  _pickBoostPad(pos, pred, activeBoostPads, attackSign) {
+  _pickLargePad(pos, pred, activeBoostPads, attackSign, allies) {
     let best = null;
     let bestScore = Infinity;
     for (const pad of this.boostPadSpecs) {
       if (pad.type !== 'large') continue;
       if (activeBoostPads && !activeBoostPads.has(pad.id)) continue;
-      // Favor pads in our own/mid half so we stay defensive
-      const padOnOwnSide = pad.position.z * (-attackSign) >= -8;
+      const padOnOwnSide = pad.position.z * (-attackSign) >= -6;
       if (!padOnOwnSide) continue;
       const dCar = Math.hypot(pad.position.x - pos.x, pad.position.z - pos.z);
+      if (dCar > 40) continue;
+      // Avoid stealing a full pad if a teammate is already closer to it!
+      const allyCloser = allies.some((a) => Math.hypot(pad.position.x - a.car.currState.position.x, pad.position.z - a.car.currState.position.z) < dCar - 2);
+      if (allyCloser) continue;
       const dBall = Math.hypot(pad.position.x - pred.x, pad.position.z - pred.z);
-      if (dCar < 36) {
-        const score = dCar + dBall * 0.25;
-        if (score < bestScore) {
-          bestScore = score;
-          best = pad;
-        }
+      const score = dCar + dBall * 0.22;
+      if (score < bestScore) {
+        bestScore = score;
+        best = pad;
+      }
+    }
+    return best;
+  }
+
+  _pickEnRouteSmallPad(pos, targetX, targetZ, activeBoostPads) {
+    const dx = targetX - pos.x;
+    const dz = targetZ - pos.z;
+    const pathLen = Math.hypot(dx, dz);
+    if (pathLen < 12) return null;
+    const nx = dx / pathLen;
+    const nz = dz / pathLen;
+    let best = null;
+    let bestDist = Infinity;
+    for (const pad of this.boostPadSpecs) {
+      if (pad.type !== 'small') continue;
+      if (activeBoostPads && !activeBoostPads.has(pad.id)) continue;
+      const px = pad.position.x - pos.x;
+      const pz = pad.position.z - pos.z;
+      const proj = px * nx + pz * nz;
+      if (proj < 3 || proj > Math.min(20, pathLen - 3)) continue;
+      const lat = Math.abs(px * nz - pz * nx);
+      if (lat < 5.2 && proj < bestDist) {
+        bestDist = proj;
+        best = pad;
       }
     }
     return best;
